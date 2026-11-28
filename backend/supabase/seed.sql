@@ -1,10 +1,20 @@
--- Sawa – demo seed data (fictional facilities, placeholder EML codes in products.external_ids)
+-- Sawa – demo seed data (fictional facilities, REAL products from the WHO eEML import)
+-- Prerequisite: run the product importer first:
+--   node --env-file=.env backend/scripts/import-products.ts eeml --apply
 -- Re-runnable. Creates demo LOGINS (password for all: sawa-demo-1234).
 -- Facilities are created by the signup trigger from raw_user_meta_data.
 
+-- ─── Guard: EML products must exist ─────────────────────────────────────
+do $$
+begin
+  if (select count(*) from public.products where source = 'eml') = 0 then
+    raise exception 'No EML products found – run backend/scripts/import-products.ts eeml --apply first';
+  end if;
+end $$;
+
 -- ─── Reset demo data ────────────────────────────────────────────────────
-delete from auth.users where email like '%@demo.sawa.app';    -- cascades to facilities/offers/demands
-delete from public.products where external_ids->>'eml' like 'DEMO-%';
+delete from auth.users where email like '%@demo.sawa.app';           -- cascades to facilities/offers/demands/matches
+delete from public.products where external_ids->>'eml' like 'DEMO-%'; -- old placeholder products
 
 -- ─── Demo accounts (= facilities) ───────────────────────────────────────
 with accounts(email, meta) as (values
@@ -31,45 +41,65 @@ select gen_random_uuid(), u.id, u.id::text, 'email',
        now(), now(), now()
 from new_users u;
 
--- ─── Products ───────────────────────────────────────────────────────────
-insert into public.products (name, external_ids, base_unit, attributes, source)
-select v.name, jsonb_build_object('eml', v.code), v.base_unit, v.attributes::jsonb, 'manual'
-from (values
-  ('Amoxicillin 500 mg',                 'DEMO-AMOX-500',  'capsule', '{"form":"capsule","strength":"500 mg"}'),
-  ('Paracetamol 500 mg',                 'DEMO-PARA-500',  'tablet',  '{"form":"tablet","strength":"500 mg"}'),
-  ('Oral Rehydration Salts',             'DEMO-ORS',       'sachet',  '{"form":"powder"}'),
-  ('Artemether/Lumefantrine 20/120 mg',  'DEMO-AL-20-120', 'tablet',  '{"form":"tablet","strength":"20/120 mg"}'),
-  ('Metformin 500 mg',                   'DEMO-METF-500',  'tablet',  '{"form":"tablet","strength":"500 mg"}'),
-  ('Insulin (human, soluble) 100 IU/ml', 'DEMO-INS-100',   'ml',      '{"form":"injection","strength":"100 IU/ml","cold_chain":true}')
-) as v(name, code, base_unit, attributes);
+-- ─── Products used by the demo (keys from the eEML import) ──────────────
+-- (keys are defined in the demo_products CTE of each insert below)
 
 -- ─── Offers (surplus) ───────────────────────────────────────────────────
+with demo_products(alias, eml) as (values
+  ('amox',  '299:oral-solid-dosage-form:500-mg'),                              -- Amoxicillin 500 mg
+  ('para',  '15:oral-solid-tablet:500-mg'),                                     -- Paracetamol 500 mg tablet
+  ('zinc',  '181:oral-solid-dispersible-tablet:20-mg'),                         -- Zinc sulfate 20 mg dispersible tablet
+  ('al',    '373:oral-solid-tablet:20-mg-120-mg'),                              -- Artemether + lumefantrine 20/120 mg tablet
+  ('metf',  '191:oral-solid:500-mg'),                                           -- Metformin 500 mg
+  ('ins',   '196:parenteral-general-injections-sc:100-iu-per-ml-in-10-ml-vial-solution')  -- Insulin short-acting 100 IU/mL
+)
 insert into public.offers (facility_id, product_id, batch_no, expiry_date, quantity)
 select f.id, p.id, v.batch_no, v.expiry_date::date, v.quantity
 from (values
-  ('stmarys@demo.sawa.app',    'DEMO-AMOX-500',  'AMX-2311', '2027-02-15', 1200),
-  ('stmarys@demo.sawa.app',    'DEMO-PARA-500',  'PCM-8812', '2027-08-01', 5000),
-  ('kibera@demo.sawa.app',     'DEMO-ORS',       'ORS-0042', '2027-01-10', 800),
-  ('mathare@demo.sawa.app',    'DEMO-AL-20-120', 'ALU-5531', '2026-12-31', 960),
-  ('mathare@demo.sawa.app',    'DEMO-METF-500',  'MET-1209', '2027-05-20', 3000),
-  ('kibera@demo.sawa.app',     'DEMO-INS-100',   'INS-7710', '2027-03-01', 200),
-  ('kawangware@demo.sawa.app', 'DEMO-PARA-500',  'PCM-0099', '2027-04-30', 600)
-) as v(email, eml, batch_no, expiry_date, quantity)
+  ('stmarys@demo.sawa.app',    'amox', 'AMX-2311', '2027-02-15', 1200),
+  ('stmarys@demo.sawa.app',    'para', 'PCM-8812', '2027-08-01', 5000),
+  ('kibera@demo.sawa.app',     'zinc', 'ZNC-0042', '2027-01-10', 800),
+  ('mathare@demo.sawa.app',    'al',   'ALU-5531', '2026-12-31', 960),
+  ('mathare@demo.sawa.app',    'metf', 'MET-1209', '2027-05-20', 3000),
+  ('kibera@demo.sawa.app',     'ins',  'INS-7710', '2027-03-01', 200),
+  ('kawangware@demo.sawa.app', 'para', 'PCM-0099', '2027-04-30', 600)
+) as v(email, alias, batch_no, expiry_date, quantity)
 join auth.users u on u.email = v.email
 join public.facilities f on f.id = u.id
-join public.products p on p.external_ids->>'eml' = v.eml;
+join demo_products dp on dp.alias = v.alias
+join public.products p on p.external_ids->>'eml' = dp.eml;
 
 -- ─── Demands (active searches) ──────────────────────────────────────────
+with demo_products(alias, eml) as (values
+  ('amox',  '299:oral-solid-dosage-form:500-mg'),                              -- Amoxicillin 500 mg
+  ('para',  '15:oral-solid-tablet:500-mg'),                                     -- Paracetamol 500 mg tablet
+  ('zinc',  '181:oral-solid-dispersible-tablet:20-mg'),                         -- Zinc sulfate 20 mg dispersible tablet
+  ('al',    '373:oral-solid-tablet:20-mg-120-mg'),                              -- Artemether + lumefantrine 20/120 mg tablet
+  ('metf',  '191:oral-solid:500-mg'),                                           -- Metformin 500 mg
+  ('ins',   '196:parenteral-general-injections-sc:100-iu-per-ml-in-10-ml-vial-solution')  -- Insulin short-acting 100 IU/mL
+)
 insert into public.demands (facility_id, product_id, quantity, urgency)
 select f.id, p.id, v.quantity, v.urgency::public.urgency
 from (values
-  ('kawangware@demo.sawa.app', 'DEMO-AMOX-500',  500,  'high'),
-  ('kawangware@demo.sawa.app', 'DEMO-ORS',       300,  'high'),
-  ('kibera@demo.sawa.app',     'DEMO-AL-20-120', 480,  'medium'),
-  ('mathare@demo.sawa.app',    'DEMO-PARA-500',  2000, 'low'),
-  ('stmarys@demo.sawa.app',    'DEMO-INS-100',   50,   'high'),
-  ('kibera@demo.sawa.app',     'DEMO-AMOX-500',  2000, 'medium')
-) as v(email, eml, quantity, urgency)
+  ('kawangware@demo.sawa.app', 'amox', 500,  'high'),
+  ('kawangware@demo.sawa.app', 'zinc', 300,  'high'),
+  ('kibera@demo.sawa.app',     'al',   480,  'medium'),
+  ('mathare@demo.sawa.app',    'para', 2000, 'low'),
+  ('stmarys@demo.sawa.app',    'ins',  50,   'high'),
+  ('kibera@demo.sawa.app',     'amox', 2000, 'medium')
+) as v(email, alias, quantity, urgency)
 join auth.users u on u.email = v.email
 join public.facilities f on f.id = u.id
-join public.products p on p.external_ids->>'eml' = v.eml;
+join demo_products dp on dp.alias = v.alias
+join public.products p on p.external_ids->>'eml' = dp.eml;
+
+-- ─── Sanity check: every demo listing found its product ─────────────────
+do $$
+begin
+  if (select count(*) from public.offers o join public.facilities f on f.id = o.facility_id
+        join auth.users u on u.id = f.id where u.email like '%@demo.sawa.app') <> 7
+  or (select count(*) from public.demands d join public.facilities f on f.id = d.facility_id
+        join auth.users u on u.id = f.id where u.email like '%@demo.sawa.app') <> 6 then
+    raise exception 'Some demo products were not found – check demo_products keys against the eEML import';
+  end if;
+end $$;

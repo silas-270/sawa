@@ -131,7 +131,12 @@ Dazu 6 Produkte, 7 Offers, 6 Demands. `external_ids.eml`-Werte (`DEMO-…`) sind
 
 ## Offen / Ideen
 
-- **Produktdaten:** WHO eEML (list.essentialmeds.org, CC BY 3.0 IGO) hat keine offizielle API → einmaliger Import. MSF-Listen nur als PDF. Zu prüfen: Wikidata SPARQL (EML + ATC), NLM RxNav. Geplant: Importer mit Adaptern pro Quelle (`backend/scripts/`).
+- **Produktdaten (Importer steht, noch NICHT importiert):** `node backend/scripts/import-products.ts eeml` (Dry-Run, schreibt Preview-JSON) bzw. `… --apply` (braucht `SUPABASE_URL` + `SUPABASE_SERVICE_ROLE_KEY`, upsert per RPC `import_products`, Key = `external_ids.eml`).
+  - Quelle WHO eEML (list.essentialmeds.org): keine API, aber die Startseite rendert die komplette Liste als HTML → Parser in `backend/scripts/sources/eeml.ts`. Ergebnis: ~1370 Produkte (Medikament × Darreichungsform × Stärke) aus ~490 Medikamenten, inkl. Route, Stärke, EML-Abschnitt, Indikationen in `attributes`.
+  - Lizenz CC BY 3.0 IGO: **Quellenangabe in der App nötig** („WHO Electronic Essential Medicines List (eEML), World Health Organization“), kein Eindruck einer WHO-Empfehlung, keine Werbung.
+  - `base_unit` ist heuristisch (~11 % landen auf `unit`) → bei Bedarf Regeln in `baseUnit()` schärfen.
+  - Wikidata: kennt die EML-Zugehörigkeit praktisch nicht, liefert aber pro Wirkstoff ATC (P267), RxNorm (P3345), INN (P2275) → als `Enricher` vorgesehen (Platzhalter in `import-products.ts`). MSF-Listen nur als PDF.
+  - Neue Quelle = neuer Adapter in `backend/scripts/sources/`.
 - Routen-Sync (s. o.), Impact-Statistiken, Realtime.
 
 ## Schema-Änderungen
