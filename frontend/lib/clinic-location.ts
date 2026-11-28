@@ -1,6 +1,7 @@
 export type ClinicLocation = { lat: number; lng: number };
 
-export const luanda = { lat: -8.8383, lng: 13.2344 };
+/** Default map centre (demo region: Kampala, Uganda). */
+export const kampala = { lat: 0.3476, lng: 32.5825 };
 
 export function isClinicLocation(value: unknown): value is ClinicLocation {
   if (typeof value !== "object" || value === null) return false;

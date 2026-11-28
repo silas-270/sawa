@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { isClinicLocation, luanda, type ClinicLocation } from "@/lib/clinic-location";
+import { isClinicLocation, kampala, type ClinicLocation } from "@/lib/clinic-location";
 import { OpenStreetMapPicker } from "./open-street-map-picker";
 
 type GoogleMap = {
@@ -90,7 +90,7 @@ export default function SignupMap() {
       if (!active || !mapElement.current) return;
 
       const map = new maps.Map(mapElement.current, {
-        center: initial ?? luanda,
+        center: initial ?? kampala,
         zoom: initial ? 16 : 13,
         mapId: "DEMO_MAP_ID",
         clickableIcons: false,

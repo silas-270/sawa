@@ -543,7 +543,10 @@ export function StockCardsPage() {
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div className="grid gap-1">
           <h1 className="text-3xl font-semibold tracking-tight">Stock cards</h1>
-          <p className="text-sm text-muted-foreground">Scan a stock card for a quick read on usage and expiry. The paper card stays your record.</p>
+          <p className="max-w-xl text-sm text-muted-foreground">
+            Photograph or upload paper stock cards, like the fiche de stock used in Médecins Sans Frontières field
+            projects. Sawa reads every movement for a quick read on usage and expiry. The paper card stays your record.
+          </p>
         </div>
         <div className="flex flex-wrap gap-2">
           <input ref={input} type="file" accept={stockCardFileTypes.join(",")} multiple onChange={upload} hidden />

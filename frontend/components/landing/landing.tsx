@@ -4,19 +4,19 @@
  * Landing page (`/`). One hand-composed page on purpose: no shared section/card components, every section has its
  * own composition. Numbers + sources: ./facts.ts · colours + keyframes: ./styles.ts
  */
+import { api, LOGIN_HREF, SIGN_UP_HREF } from "@/lib/sawa/client";
+import { useDataVersion, useLoader } from "@/lib/sawa/hooks";
+import appShot from "@/public/landing/app-listings.jpg";
+import blisters from "@/public/landing/blisters.jpg";
+import portrait from "@/public/landing/doctor-portrait.jpg";
+import workers from "@/public/landing/health-workers.jpg";
+import motherChild from "@/public/landing/mother-child.jpg";
+import nurseChild from "@/public/landing/nurse-child.jpg";
 import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { LOGIN_HREF, SIGN_UP_HREF } from "@/lib/sawa/client";
-import { PHOTOS, SOURCES } from "./facts";
+import { SOURCES } from "./facts";
 import { LANDING_CSS, LANDING_VARS } from "./styles";
-import workers from "@/public/landing/health-workers.jpg";
-import blisters from "@/public/landing/blisters.jpg";
-import motherChild from "@/public/landing/mother-child.jpg";
-import luanda from "@/public/landing/luanda.jpg";
-import storeroom from "@/public/landing/storeroom.jpg";
-import appShot from "@/public/landing/app-listings.jpg";
-import portrait from "@/public/landing/doctor-portrait.jpg";
 
 function Fn({ n }: { n: number }) {
   return (
@@ -25,6 +25,88 @@ function Fn({ n }: { n: number }) {
     </a>
   );
 }
+
+/** Web-Mercator pixel position of a point at a (fractional) zoom level, like the OSM tile servers. */
+function mercator(lat: number, lng: number, zoom: number) {
+  const size = 256 * 2 ** zoom;
+  const rad = (lat * Math.PI) / 180;
+  return { x: ((lng + 180) / 360) * size, y: ((1 - Math.log(Math.tan(rad) + 1 / Math.cos(rad)) / Math.PI) / 2) * size };
+}
+
+type MapPin = { lat: number; lng: number; label?: string; big?: boolean; side?: "right" | "left" };
+
+/**
+ * A real map (OpenStreetMap tiles, loaded by the browser) toned down to the page palette, with pins at their true
+ * positions. Fractional zoom: tiles of the floor zoom, scaled. The box is sized by the parent (absolute inset-0).
+ */
+function TileMap({ center, zoom: baseZoom, width, pins = [] }: { center: { lat: number; lng: number }; zoom: number; width: number; pins?: MapPin[] }) {
+  // `zoom` is meant for a box `width` px wide; scale it with the real width so the same area always fits
+  const ref = useRef<HTMLDivElement>(null);
+  const [boxWidth, setBoxWidth] = useState(width);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const ro = new ResizeObserver(([e]) => setBoxWidth(e.contentRect.width || width));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [width]);
+  const zoom = baseZoom + Math.log2(boxWidth / width);
+  const z = Math.floor(zoom);
+  const scale = 2 ** (zoom - z);
+  const c = mercator(center.lat, center.lng, z);
+  const tx = Math.floor(c.x / 256);
+  const ty = Math.floor(c.y / 256);
+  const range = [-2, -1, 0, 1, 2];
+  const at = (lat: number, lng: number) => {
+    const p = mercator(lat, lng, zoom);
+    const m = mercator(center.lat, center.lng, zoom);
+    return { left: `calc(50% + ${(p.x - m.x).toFixed(1)}px)`, top: `calc(50% + ${(p.y - m.y).toFixed(1)}px)` };
+  };
+  return (
+    <div ref={ref} className="absolute inset-0 overflow-hidden bg-[#e4ece5]">
+      <div className="absolute top-1/2 left-1/2 [filter:grayscale(1)_sepia(0.35)_hue-rotate(90deg)_saturate(0.7)_contrast(0.9)_brightness(1.04)]" style={{ transform: `scale(${scale})`, transformOrigin: "0 0" }} aria-hidden>
+        {range.map((dy) =>
+          range.map((dx) => (
+            // eslint-disable-next-line @next/next/no-img-element -- plain OSM tiles
+            <img
+              key={`${dx}/${dy}`}
+              src={`https://tile.openstreetmap.org/${z}/${tx + dx}/${ty + dy}.png`}
+              alt=""
+              width={256}
+              height={256}
+              loading="lazy"
+              draggable={false}
+              className="absolute max-w-none select-none"
+              style={{ left: (tx + dx) * 256 - c.x, top: (ty + dy) * 256 - c.y }}
+            />
+          )),
+        )}
+      </div>
+      {pins.map((pin) => (
+        <span key={`${pin.lat},${pin.lng}`} className="absolute" style={at(pin.lat, pin.lng)}>
+          <span className={`absolute -translate-1/2 rounded-full border-[3px] border-[var(--forest)] bg-[var(--amber)] ${pin.big ? "size-5" : "size-3.5"}`} />
+          {pin.label && (
+            <span className={`absolute top-2 rounded-md bg-[var(--forest)] px-1.5 py-0.5 text-xs font-semibold whitespace-nowrap text-[#f3f7f2] ${pin.side === "left" ? "right-2" : "left-2"}`}>
+              {pin.label}
+            </span>
+          )}
+        </span>
+      ))}
+    </div>
+  );
+}
+
+/** The demo clinics (same coordinates as the demo dataset). */
+const PILOT: MapPin[] = [
+  { lat: 0.279, lng: 32.587, label: "Makindye", big: true, side: "left" },
+  { lat: 0.379, lng: 32.624, label: "Najjera" },
+  { lat: 0.38, lng: 32.557, label: "Kawempe" },
+  { lat: 0.329, lng: 32.616 },
+  { lat: 0.397, lng: 32.64 },
+  { lat: 0.26, lng: 32.633 },
+  { lat: 0.404, lng: 32.459, label: "Wakiso" },
+  { lat: 0.35, lng: 32.564 },
+];
 
 /** Smooth curve (Catmull-Rom → cubic Bézier) through the given points. */
 function curveThrough(pts: { x: number; y: number }[]) {
@@ -85,6 +167,33 @@ function useWindingPath<T extends HTMLElement>() {
   return [ref, path, progress] as const;
 }
 
+/** Live counts from the database (RPC impact_stats, public). Hidden until loaded / on error. */
+function LiveCounts() {
+  const version = useDataVersion(); // refreshes after the demo handover when logged in
+  const stats = useLoader(() => api.getImpactStats(), [version]);
+  const n = stats.data?.network;
+  if (!n) return null;
+  const items = [
+    { value: n.offers_active, label: "medicines on offer right now" },
+    { value: n.demands_open, label: "open requests" },
+    { value: n.handovers, label: n.handovers === 1 ? "handover confirmed" : "handovers confirmed" },
+    { value: n.km, label: "km of road between them" },
+  ];
+  return (
+    <div className="border-t-2 border-dashed border-[var(--forest)]/25 pt-6 md:order-3 md:col-span-2">
+      <p className="text-sm font-medium tracking-wide text-[var(--forest)] uppercase">Live on Sawa</p>
+      <dl className="mt-4 grid grid-cols-2 gap-x-8 gap-y-5 sm:grid-cols-4">
+        {items.map((it) => (
+          <div key={it.label} className="flex flex-col-reverse">
+            <dt className="mt-1 text-sm leading-snug">{it.label}</dt>
+            <dd className="text-4xl leading-none font-bold text-[var(--forest)] tabular-nums md:text-5xl">{it.value.toLocaleString("en")}</dd>
+          </div>
+        ))}
+      </dl>
+    </div>
+  );
+}
+
 export function Landing() {
   const [numbersRef, winding, progress] = useWindingPath<HTMLElement>();
 
@@ -94,7 +203,7 @@ export function Landing() {
 
       {/* ── Hero ─────────────────────────────────────────────────────────────── */}
       <section className="relative bg-[var(--forest)] text-[#f3f7f2]">
-        <div className="mx-auto grid max-w-6xl items-center gap-20 px-6 pt-16 pb-44 lg:grid-cols-[1.05fr_1fr] lg:gap-16 lg:pt-24 lg:pb-52">
+        <div className="mx-auto grid max-w-6xl items-center gap-20 px-6 pt-16 pb-44 md:grid-cols-[1.05fr_1fr] md:gap-12 md:pt-20 md:pb-48 lg:gap-16 lg:pt-24 lg:pb-52">
           <div>
             <h1 className="text-[clamp(2.7rem,5.4vw,4.8rem)] leading-[1.03] font-semibold tracking-[-0.02em] text-balance">
               No medicine should expire while{" "}
@@ -139,20 +248,20 @@ export function Landing() {
               <Image src={workers} alt="Two health workers in green scrubs walking along a busy street" fill preload sizes="(min-width: 1024px) 25rem, 90vw" placeholder="blur" className="object-cover" />
             </div>
 
-            <figure className="lp-bob absolute -top-6 -left-2 z-20 sm:-left-24">
+            <figure className="lp-bob absolute -top-6 -left-2 z-20 sm:-left-16 md:-left-4 xl:-left-24">
               <div className="relative size-28 overflow-hidden rounded-full border-4 border-[var(--amber)] sm:size-32">
-                <Image src={blisters} alt="" fill sizes="8rem" className="object-cover" />
+                <Image src={blisters} alt="" fill sizes="13rem" className="object-cover" />
               </div>
-              <figcaption className="mt-2 w-40 -rotate-3 text-sm leading-snug text-[#e8efe9] italic">
-                1,200 capsules, expiring in March
+              <figcaption className="mt-2 w-36 -rotate-3 rounded-md bg-[var(--forest)]/85 px-2 py-1 text-sm leading-snug text-[#e8efe9] italic xl:-ml-12 xl:bg-transparent xl:p-0">
+                1,200 tablets, expiring in ten weeks
               </figcaption>
             </figure>
-            <figure className="lp-bob absolute -right-2 -bottom-16 z-20 text-right [animation-delay:-3.5s] sm:-right-20">
-              <figcaption className="mb-2 ml-auto w-36 rotate-2 text-sm leading-snug text-[#e8efe9] italic">
-                none left – 14 km away
+            <figure className="lp-bob absolute -right-2 -bottom-16 z-20 text-right [animation-delay:-3.5s] sm:-right-16 md:-right-4 xl:-right-20">
+              <figcaption className="mb-2 ml-auto w-fit max-w-36 rotate-2 rounded-md bg-[var(--forest)]/85 px-2 py-1 text-sm leading-snug text-[#e8efe9] italic xl:-mr-10 xl:w-36 xl:bg-transparent xl:p-0">
+                none left – 12 km away
               </figcaption>
               <div className="relative ml-auto size-28 overflow-hidden rounded-full border-4 border-[var(--red)] sm:size-32">
-                <Image src={motherChild} alt="" fill sizes="8rem" className="object-cover" />
+                <Image src={motherChild} alt="" fill sizes="13rem" className="object-cover" />
               </div>
             </figure>
           </div>
@@ -199,16 +308,16 @@ export function Landing() {
         </div>
 
         <div className="relative mt-28 flex flex-col gap-10 md:mt-36 md:flex-row md:items-center">
-          <div className="relative size-56 shrink-0 overflow-hidden rounded-[46%_54%_38%_62%/55%_42%_58%_45%] md:size-72">
-            <Image src={luanda} alt="Luanda from above" fill sizes="18rem" className="object-cover" />
+          <div role="img" aria-label="Map of Uganda" className="relative size-56 shrink-0 overflow-hidden rounded-[46%_54%_38%_62%/55%_42%_58%_45%] md:size-72">
+            <TileMap center={{ lat: 1.25, lng: 32.45 }} zoom={6.35} width={288} pins={[{ lat: 0.3476, lng: 32.5825, big: true }]} />
           </div>
           <div className="relative">
             <p className="text-[clamp(4rem,8vw,7rem)] leading-none font-bold tracking-tight text-[var(--red)]">
-              83 <span className="text-[0.5em]">in 100</span>
+              84 <span className="text-[0.5em]">in 100</span>
             </p>
             <p className="mt-3 max-w-md text-lg leading-relaxed">
-              Angolans who went to a public clinic in 2024 found medicines or supplies missing. More than half of them say
-              it happens often.
+              health facilities in Uganda ran out of essential medicines at least once in six months – mostly because
+              demand jumped or a delivery came late.
               <Fn n={2} />
             </p>
           </div>
@@ -217,10 +326,10 @@ export function Landing() {
 
         <div className="relative mt-28 md:mt-40 md:ml-[44%]">
           <span data-anchor className="absolute top-1/2 -left-20" />
-          <p className="max-w-sm text-lg leading-relaxed">
-            WHO wants essential medicines in stock at least{" "}
-            <strong className="text-[1.6em] font-bold text-[var(--forest)]">80 %</strong> of the time. A 2025 study of 54
-            countries found no world region that gets there.
+          <p className="text-[clamp(4rem,8vw,7rem)] leading-none font-bold tracking-tight text-[var(--forest)]">740,000</p>
+          <p className="mt-3 max-w-sm text-lg leading-relaxed">
+            children under five died of pneumonia in 2019. WHO’s first choice of treatment: amoxicillin, a few days of
+            tablets that dissolve in water.
             <Fn n={3} />
           </p>
         </div>
@@ -238,7 +347,7 @@ export function Landing() {
           </div>
           <span data-anchor className="absolute top-[38%] left-[63%] hidden md:block" />
           <div className="relative h-80 w-64 -rotate-3 overflow-hidden rounded-t-full rounded-b-[2rem] md:mr-[6%]">
-            <Image src={storeroom} alt="Shelves full of medicine boxes in a storeroom" fill sizes="16rem" className="object-cover" />
+            <Image src={nurseChild} alt="A nurse in green scrubs hands tablets to a young girl" fill sizes="16rem" className="object-cover object-[50%_25%]" />
           </div>
         </div>
 
@@ -265,27 +374,27 @@ export function Landing() {
             as long as writing it on the storeroom whiteboard.
           </p>
 
-          <div className="relative mx-auto mt-24 max-w-4xl">
+          <div className="relative mx-auto mt-24 max-w-4xl lg:max-w-3xl 2xl:max-w-4xl">
             {/* the screenshot, slightly turned like a print-out on a desk */}
             <div className="relative rotate-[1.5deg] overflow-hidden rounded-2xl border-[6px] border-[#f3f7f2] shadow-[0_30px_60px_-20px_rgb(0_0_0/0.5)]">
-              <Image src={appShot} alt="Sawa's Listings screen: an ibuprofen need with two matching clinics, 14.5 and 15.9 km away" sizes="(min-width: 1024px) 56rem, 95vw" className="block h-auto w-full" />
+              <Image src={appShot} alt="Sawa's Listings screen: an amoxicillin request with three matching clinics around Kampala" sizes="(min-width: 1024px) 56rem, 95vw" className="block h-auto w-full" />
             </div>
 
             {/* hand-drawn notes around it */}
             <div className="absolute -top-24 left-[2%] hidden w-60 -rotate-[4deg] lg:block">
-              <p className="text-[var(--amber)] italic">“We need 325 ml of ibuprofen syrup – urgently.”</p>
+              <p className="text-[var(--amber)] italic">“We need 500 amoxicillin tablets – urgently.”</p>
               <svg viewBox="0 0 120 80" className="mt-1 ml-6 h-16 w-24 text-[var(--amber)]" aria-hidden>
                 <path d="M10 4 C 6 30, 30 60, 80 70" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" />
                 <path d="M68 60 L 82 71 L 66 78" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
               </svg>
             </div>
 
-            <div className="absolute top-[18%] -right-64 hidden w-56 rotate-[3deg] lg:block">
+            <div className="absolute top-[18%] -right-60 hidden w-52 rotate-[3deg] xl:block 2xl:-right-64 2xl:w-56">
               <svg viewBox="0 0 120 60" className="-ml-10 h-12 w-24 text-[var(--amber)]" aria-hidden>
                 <path d="M115 30 C 80 6, 40 50, 8 34" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" />
                 <path d="M20 26 L 7 34 L 20 44" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
               </svg>
-              <p className="text-[var(--amber)] italic">Two clinics nearby have it. Ranked by how much they cover, how soon it expires, how close they are.</p>
+              <p className="text-[var(--amber)] italic">Three clinics have it. Ranked by how much they cover, how soon it expires, how close they are.</p>
             </div>
 
             <div className="absolute -bottom-32 left-[12%] hidden w-72 rotate-[-2deg] lg:block">
@@ -299,7 +408,9 @@ export function Landing() {
 
           <p className="mt-16 max-w-md text-[#c9dcd0] lg:mt-44 lg:ml-auto lg:text-right">
             Every product comes from the WHO Essential Medicines List, so “Amox 250” means the same in every clinic.
-            <Fn n={5} /> When the box arrives, the receiving clinic confirms – and both stock counts update.
+            <Fn n={5} /> When the box arrives, the receiving clinic confirms – and both stock counts update. Clinics that
+            still keep paper stock cards, like the fiche de stock used in Médecins Sans Frontières field projects, can
+            simply photograph them: Sawa reads the movements and recalculates the balance.
           </p>
         </div>
 
@@ -308,44 +419,28 @@ export function Landing() {
         </svg>
       </section>
 
-      {/* ── Luanda ──────────────────────────────────────────────────────────── */}
-      <section className="mx-auto grid max-w-6xl items-center gap-16 px-6 py-36 md:grid-cols-[1fr_1.1fr]">
+      {/* ── Kampala ─────────────────────────────────────────────────────────── */}
+      <section className="mx-auto grid max-w-6xl items-center gap-x-16 gap-y-12 px-6 pt-32 pb-24 md:grid-cols-[1fr_1.15fr] md:gap-x-12 lg:gap-x-16">
         <div className="md:order-2">
-          <div className="relative aspect-[5/4]">
-            <div className="absolute inset-0 overflow-hidden rounded-[58%_42%_47%_53%/44%_56%_44%_56%]">
-              <Image src={luanda} alt="Luanda seen from above, with the National Assembly building" fill sizes="(min-width: 768px) 34rem, 90vw" className="object-cover object-[50%_80%]" />
-            </div>
-            {/* the four pilot facilities, roughly where they are */}
-            <svg viewBox="0 0 500 400" className="absolute inset-0 size-full overflow-visible" aria-hidden>
-              <path d="M150 120 C 230 100, 270 150, 300 170 S 420 260, 400 300 S 220 340, 140 320 S 90 180, 150 120" fill="none" stroke="var(--amber)" strokeWidth="3" strokeDasharray="2 9" strokeLinecap="round" />
-              {[
-                [150, 120],
-                [300, 170],
-                [400, 300],
-                [140, 320],
-              ].map(([x, y]) => (
-                <circle key={`${x}-${y}`} cx={x} cy={y} r="9" fill="var(--amber)" stroke="var(--forest)" strokeWidth="3" />
-              ))}
-            </svg>
-            <p className="absolute top-[20%] left-[16%] -rotate-3 text-sm font-semibold text-white italic [text-shadow:0_1px_3px_rgb(0_0_0/0.6)]">São Lucas</p>
-            <p className="absolute top-[34%] left-[63%] rotate-2 text-sm font-semibold text-white italic [text-shadow:0_1px_3px_rgb(0_0_0/0.6)]">Cazenga</p>
-            <p className="absolute top-[66%] left-[70%] -rotate-2 text-sm font-semibold text-white italic [text-shadow:0_1px_3px_rgb(0_0_0/0.6)]">Viana</p>
-            <p className="absolute top-[84%] left-[31%] rotate-3 text-sm font-semibold text-white italic [text-shadow:0_1px_3px_rgb(0_0_0/0.6)]">Talatona</p>
+          <div role="img" aria-label="Map of Kampala with the eight pilot clinics" className="relative aspect-[5/4] overflow-hidden rounded-[58%_42%_47%_53%/44%_56%_44%_56%]">
+            <TileMap center={{ lat: 0.335, lng: 32.552 }} zoom={11.15} width={540} pins={PILOT} />
           </div>
         </div>
-        <div>
+        <div className="md:order-1">
           <h2 className="text-[clamp(2.4rem,4.6vw,3.8rem)] leading-[1.05] font-semibold tracking-[-0.02em]">
-            Starting in <span className="text-[var(--red)]">Luanda.</span>
+            Starting in <span className="text-[var(--red)]">Kampala.</span>
           </h2>
           <p className="mt-6 max-w-md text-lg leading-relaxed">
-            The pilot links a mission hospital, an NGO clinic in Cazenga and public health facilities in Viana and
-            Talatona – four places where shelves are full and empty at the same time.
+            The pilot links eight health facilities around the city – public health centres, NGO clinics in Kawempe and
+            Bwaise, a non-profit hospital in Najjera. Places where shelves are full and empty at the same time.
           </p>
           <p className="mt-5 max-w-md text-lg leading-relaxed">
-            Across Africa, health has just overtaken jobs as the problem people most want their governments to solve.
-            <Fn n={6} /> Moving medicine that already exists is the quickest part of that.
+            Uganda has asked its clinics to pass surplus stock to each other since 2012. In one district only a third do,
+            and clinics that never received the guidelines rarely do.
+            <Fn n={6} /> Sawa turns that rule into a list anyone can open.
           </p>
         </div>
+        <LiveCounts />
       </section>
 
       {/* ── Join ────────────────────────────────────────────────────────────── */}
@@ -397,20 +492,6 @@ export function Landing() {
                 .{" "}
               </span>
             ))}
-          </p>
-          <p className="mt-4">
-            <span className="font-medium text-[#f3f7f2]">Photos </span>
-            via Unsplash by{" "}
-            {PHOTOS.map((ph, i) => (
-              <span key={ph.file}>
-                <a href={`https://unsplash.com/photos/${ph.id}`} target="_blank" rel="noreferrer" className="hover:text-[#f3f7f2] hover:underline">
-                  {ph.author}
-                </a>
-                {i < PHOTOS.length - 1 ? ", " : ". "}
-              </span>
-            ))}
-            App screenshot from the Sawa prototype with demo data. The figures describe the problem, not Sawa’s results;
-            using WHO data does not imply endorsement by the World Health Organization.
           </p>
         </div>
       </section>

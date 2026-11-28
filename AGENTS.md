@@ -15,7 +15,7 @@ Hackathon-MVP: Medizinische Einrichtungen bieten **überschüssige Medikamente**
 
 | Route | Inhalt | Login |
 |---|---|---|
-| `/` | **Landing Page** (`components/landing/landing.tsx`): bewusst *eine* handkomponierte Seite ohne wiederverwendbare Sektionen/Karten (Anti-„KI-Look“) · Fakten + Quellen in `facts.ts`, Fotos in `public/landing/` (Unsplash, Credits auf der Seite) · Styles als `<style>`-String in `styles.ts` (CSS-Modules gehen hier nicht: die Turbopack-Regel behandelt jede `.css` als globales CSS) | öffentlich |
+| `/` | **Landing Page** (`components/landing/landing.tsx`): bewusst *eine* handkomponierte Seite ohne wiederverwendbare Sektionen/Karten (Anti-„KI-Look“) · Fakten + Quellen in `facts.ts` (inkl. Kinder: WHO Pneumonie/Durchfall), Live-Zähler aus `impact_stats`, MSF nur als „liest deren Stock-Card-Format“ erwähnt (keine Partnerschaft behaupten), Fotos in `public/landing/` (Unsplash, Credits auf der Seite) · Karten (Uganda, Kampala mit den Demo-Kliniken) sind echte OSM-Kacheln im Browser (`TileMap` in `landing.tsx`, Zoom skaliert mit der Boxbreite), Attribution im Quellen-Block · App-Screenshot `public/landing/app-listings.jpg` = Listings von Makindye mit aufgeklapptem Amoxicillin-Bedarf · Styles als `<style>`-String in `styles.ts` (CSS-Modules gehen hier nicht: die Turbopack-Regel behandelt jede `.css` als globales CSS) | öffentlich |
 | `/browse` | Intro (ausgeloggt) · **Available medicines** (Suche, Filter, Sortierung, „Load more“) · Klick → Detail-Overlay mit *Reach out* (Menge + kurze Nachricht) | öffentlich |
 | `/listings` | *+ New listing* (Dialog, Produkt-Autovervollständigung aus dem WHO-Katalog) · *My requests* (Needs) / *My offers* (Surplus) als Karten (je 5 + „Show more“, Sortierung pro Abschnitt) · *History* (geschlossene Listings, aufklappbar) – Details s. „Listings“ unten | 🔒 |
 | `/stock-cards` | **Stock cards** (`components/stock-cards-page.tsx`; früher *Inventory*, `/inventory` leitet um – bewusst umbenannt: schnelle Auswertung von Scans, **keine** Bestandsführung/Source of Truth): MSF-Fiche de Stock als Foto/PDF hochladen oder mehrseitig per Kamera scannen (`stock-card-camera.tsx`, PDF-Vorschau via `pdfjs-dist`) → Route `app/api/stock-cards/transcribe` (OpenAI Responses API, Schema in `lib/stock-card.ts`, braucht `OPENAI_API_KEY`) → editierbare Tabelle mit Bewegungen + Prüfhinweisen; Bestände werden in `lib/stock-card-balance.ts` nachgerechnet. Route prüft die Session (401 ohne Login). **Prognose** (`lib/stock-card-forecast.ts`): Verbrauch/Tag aus datierten Abgängen, Chargen nach FEFO → „hält bis <Datum>“ (endet spätestens mit dem Ablauf) + *Submit request*; abgelaufene Chargen zählen nicht als Bestand und werden rot gemeldet; was innerhalb von 60 Tagen ungenutzt abläuft (bis zur Warnschwelle) → *Submit offer*. Beide öffnen `NewListingForm` mit vorausgefüllter Menge und Medikament. **Medikament-Zuordnung** (`lib/stock-card-product.ts`): nach der Transkription ein zweiter OpenAI-Call, der aus dem ganzen Katalog (in den Instructions → Prompt-Cache, Katalog 1 h im Prozess gecacht) das passende Produkt wählt (auch FR/PT/MSF-Codes) oder null → `stock_card_scans.product_id`; im Scan-Dialog per `ProductCombobox` änderbar (PATCH `productId`). **Seiten-Bilder/PDF** liegen im **privaten** Bucket `stock-cards` (`<facility_id>/<scan_id>/<n>.<ext>`, nur eigener Ordner; Upload in der Transcribe-Route parallel zum OpenAI-Call, Pfade in `stock_card_scans.pages`); `GET /api/stock-cards` liefert 1 h gültige Signed URLs. `deleteAccount()` löscht die Dateien (und Klinikfotos) vor dem Account | 🔒 |
@@ -81,6 +81,7 @@ Ruhig und professionell; Charakter kommt aus echtem Inhalt statt aus Deko.
 - **Flächen:** `card-surface` (weiß, Haarlinie, `rounded-xl`-Radius); Buttons über `primary`/`secondary` aus `listing-ui.tsx`.
 - **Icons:** generische Icons aus **Phosphor, `weight="duotone"`** (`@phosphor-icons/react`; Pfeile/Plus/Haken `bold`). Need = `Hand`, Offer/Surplus = `HandHeart` (`NeedIcon`/`SurplusIcon`). Medikamenten-spezifisch: eigene Piktogramme (`pictograms.tsx`). lucide wird nicht mehr verwendet. In Dateien ohne `"use client"` die Icons aus `@phosphor-icons/react/ssr` importieren (z. B. `static-map.tsx`).
 - **Keine festen Tailwind-Farben** (`emerald-800` …): immer die Palette-Variablen. In Server-Komponenten lassen sich `primary`/`secondary` nicht aus `listing-ui.tsx` importieren, weil das eine Client-Datei ist. Dort die Klassen kopieren (wie in `auth-links.tsx`).
+- **Demo-Namen neutral halten:** keine religiösen/politischen Organisationen (Challenge-Regeln), daher „Community Hospital“ statt „Mission“.
 - **Fotos:** echte Fotos statt Initialen-Avatare (`ClinicPhoto`, Quelle `facilities.photo_url`). Kliniken laden ihr Foto unter *Account* hoch (öffentlicher Bucket `clinic-photos`, Pfad `<facility_id>/<timestamp>.jpg`, schreiben nur in den eigenen Ordner, max. 5 MB). Demo-Kliniken zeigen auf `/clinics/…` (Wikimedia Commons, CC BY-SA / Public Domain) → Credits im Footer pflegen.
 
 ## Backend: Supabase
@@ -114,6 +115,7 @@ Daten werden **client-seitig** geladen (Pages sind dünne Server-Components, die
 | Steckbrief | `getClinicProfile(facilityId)` (eingeloggt) → Klinik, `distance_km`, aktive Offers/Demands; `contact_mail` nur falls sichtbar |
 | Browse (**öffentlich**) | `browseOffers({ query, unit, expiresAfter, maxKm, sort, limit, offset })` → `{ items, total }` (RPC `browse_offers`: nur öffentliche Felder, ohne Kontakt-Mail/Koordinaten; eingeloggt ohne eigene Angebote + mit `distance_km`; `quantity` = verfügbare, nicht reservierte Menge) |
 | Matches | `requestOffer(offerId, qty?, message?)` (legt Demand bei Bedarf selbst an), `proposeMatch(offerId, demandId, qty?, message?)`, `acceptMatch`, `rejectMatch`, `cancelMatch`, `completeMatch`, `myMatches(status?)` (Partner inkl. `contact_mail`, falls sichtbar) |
+| Impact (**öffentlich**) | `getImpactStats()` → `{ network, mine }` (RPC `impact_stats`: live aus abgeschlossenen Matches gezählt, keine eigene Tabelle · `network`: Kliniken, aktive Angebote, offene Anfragen, Übergaben, davon vor Ablauf (≤ 180 Tage), beteiligte Kliniken, km · `mine` nur eingeloggt: gegeben / erhalten / Partner). Angezeigt auf `/` („Live on Sawa“) und unter dem Listings-Titel |
 | Listings | `myListings()` → Offers/Demands, je mit `contacts: ListingContact[]` (Matches + laufende Kontakte zusammengeführt, `state`: `incoming` \| `accepted` \| `outgoing` \| `possible`, sortiert) · `getInbox()` → `{ received, sent, active, history, actionCount }` |
 
 Alle Funktionen werfen bei Fehlern. `facility_id` wird nie mitgeschickt – die DB setzt sie auf den eingeloggten User.
@@ -186,24 +188,24 @@ proposed ──accept──▶ accepted ──complete──▶ completed  (Meng
 
 ## Demo-Daten
 
-**Laden / Zurücksetzen:** `select public.load_demo_state();` (SQL-Editor / MCP / Service Role; für `anon`/`authenticated` gesperrt). Löscht nur die `@demo.sawa.app`-Accounts (Cascade) und legt sie exakt neu an; `seed.sql` ruft nur diese Funktion auf (Migration `20261128230000_demo_state.sql` = Quelle der Wahrheit). Idempotent, alle Daten relativ zu `now()`/`current_date`. Danach Routen per Edge Function `sync-routes` (`{"all": true}`) – gecachte Routen zwischen Demo-Kliniken bleiben ohnehin erhalten.
+**Laden / Zurücksetzen:** `select public.load_demo_state();` (SQL-Editor / MCP / Service Role; für `anon`/`authenticated` gesperrt). Löscht nur die `@demo.sawa.app`-Accounts (Cascade) und legt sie exakt neu an; `seed.sql` ruft nur diese Funktion auf (aktuelle Fassung: Migration `20261129000100_demo_kampala.sql`). Idempotent, alle Daten relativ zu `now()`/`current_date`. Danach Routen per Edge Function `sync-routes` (`{"all": true}`) – gecachte Routen zwischen Demo-Kliniken bleiben ohnehin erhalten.
 
-8 fiktive Einrichtungen in **Luanda**. Haupt-Login **`demo@sawa.com` / `demo`** (Talatona), alle anderen `…@demo.sawa.app` / `sawa-demo-1234`. Feste IDs: Facilities `d0000000-0000-4000-8000-00000000000N`, Offers `d1…`, Demands `d2…` (Matches zufällig → Nachrichten erscheinen nach jedem Reset wieder als neu).
+8 fiktive Einrichtungen in **Kampala (Uganda)**. Haupt-Login **`demo@sawa.com` / `demo`** (Makindye), alle anderen `…@demo.sawa.app` / `sawa-demo-1234`. Feste IDs: Facilities `d0000000-0000-4000-8000-00000000000N`, Offers `d1…`, Demands `d2…` (Matches zufällig → Nachrichten erscheinen nach jedem Reset wieder als neu).
 
 | Login | Einrichtung | Zeigt |
 |---|---|---|
-| `demo@sawa.com` (Passwort `demo`) | Talatona Health Post (public) | **Haupt-Account:** Need Amoxicillin (high, 3 konkurrierende Angebote, noch kein Kontakt → Live-Story) · eingehende Anfrage (Kilamba, Paracetamol) · ausgehende Anfrage (ORS/Zinc bei Cazenga) · *Received* offen (AL von Viana) · eigene Zusage an Cacuaco (Ceftriaxon, läuft bald ab, voll reserviert) · History: 2× übergeben, 1× geschlossen |
-| `saolucas@demo.sawa.app` | São Lucas Mission Hospital (private_non_profit) | Spender Amoxicillin 1200 (Live-Story) · eingehende Anfrage Viana (Paracetamol) · eigene Anfrage Insulin bei Cazenga · Sirup teilweise abgegeben |
-| `cazenga@demo.sawa.app` | Cazenga Community Clinic (ngo) | eingehende Anfragen (Talatona ORS, São Lucas Insulin) · konkurriert mit Talatona um Amoxicillin |
-| `viana@demo.sawa.app` | Viana Health Centre (public) | zwei Zusagen als Spender (AL an Talatona, Metformin an Benfica) · wartet auf São Lucas |
-| `kilamba@demo.sawa.app` | Kilamba Maternity Centre (public) | Spender-Vorschlag eingegangen (Sambizanga bietet Amoxicillin an) · Oxytocin-Bedarf teilweise gedeckt |
-| `benfica@demo.sawa.app` | Benfica Family Clinic (private_non_profit) | nächste Klinik zu Talatona (~6 km, kleines, bald ablaufendes Amoxicillin) · *Received* offen (Metformin) |
-| `cacuaco@demo.sawa.app` | Cacuaco Municipal Health Centre (public) | *Received* offen (Ceftriaxon von Talatona) · weit entferntes Amoxicillin |
-| `sambizanga@demo.sawa.app` | Sambizanga Children's Clinic (ngo) | Spender schlägt selbst vor · abgelehnte Anfrage (Co-trimoxazol) |
+| `demo@sawa.com` (Passwort `demo`) | Makindye Health Centre (public) | **Haupt-Account:** Need Amoxicillin (high, 3 konkurrierende Angebote, noch kein Kontakt → Live-Story) · eingehende Anfrage (Kira, Paracetamol) · ausgehende Anfrage (ORS/Zinc bei Kawempe) · *Received* offen (AL von Nakawa) · eigene Zusage an Wakiso (Ceftriaxon, läuft bald ab, voll reserviert) · History: 2× übergeben, 1× geschlossen |
+| `najjera@demo.sawa.app` | Najjera Community Hospital (private_non_profit) | Spender Amoxicillin 1200 (Live-Story) · eingehende Anfrage Nakawa (Paracetamol) · eigene Anfrage Insulin bei Kawempe · Sirup teilweise abgegeben |
+| `kawempe@demo.sawa.app` | Kawempe Community Clinic (ngo) | eingehende Anfragen (Makindye ORS, Najjera Insulin) · konkurriert mit Makindye um Amoxicillin |
+| `nakawa@demo.sawa.app` | Nakawa Health Centre (public) | zwei Zusagen als Spender (AL an Makindye, Metformin an Ggaba) · wartet auf Najjera |
+| `kira@demo.sawa.app` | Kira Maternity Centre (public) | Spender-Vorschlag eingegangen (Bwaise bietet Amoxicillin an) · Oxytocin-Bedarf teilweise gedeckt |
+| `ggaba@demo.sawa.app` | Ggaba Family Clinic (private_non_profit) | nächste Klinik zu Makindye (~6 km, kleines, bald ablaufendes Amoxicillin) · *Received* offen (Metformin) |
+| `wakiso@demo.sawa.app` | Wakiso Town Health Centre (public) | *Received* offen (Ceftriaxon von Makindye) · weit entferntes Amoxicillin |
+| `bwaise@demo.sawa.app` | Bwaise Children's Clinic (ngo) | Spender schlägt selbst vor · abgelehnte Anfrage (Co-trimoxazol) |
 
-Inhalt: 43 Offers (41 aktiv, 40 auf `/browse` = 2 Seiten; alle Einheiten-Filter belegt, 8 laufen in < 60 Tagen ab), 23 Demands (high/medium/low), Matches in jedem Zustand (5 proposed, 3 accepted, 3 completed, 1 rejected, 2 cancelled), Mengen konsistent mit Reservierung/`complete`. Fotos: `photo_url` für 6 Kliniken aus `public/clinics/`, Cacuaco + Sambizanga mit Initialen.
+Inhalt: 43 Offers (41 aktiv, 40 auf `/browse` = 2 Seiten; alle Einheiten-Filter belegt, 8 laufen in < 60 Tagen ab), 23 Demands (high/medium/low), Matches in jedem Zustand (5 proposed, 3 accepted, 3 completed, 1 rejected, 2 cancelled), Mengen konsistent mit Reservierung/`complete`. Fotos: `photo_url` für 5 Kliniken aus `public/clinics/`, Nakawa, Wakiso + Bwaise mit Initialen (kein Foto mit angolanischer Beschilderung).
 
-**Demo-Story (live, nicht vorab erledigt):** als Talatona → *Listings* → Need „Amoxicillin“ aufklappen (São Lucas oben, Benfica näher aber nur 40 %, Cacuaco weit) → bei São Lucas *Reach out* + Nachricht → als São Lucas: oranger Kreis am Amoxicillin-Listing, Nachricht aufklappen → *Accept* / *Email* → als Talatona *Received* → Gesuch erledigt, steht in *History*; São Lucas hat noch 700.
+**Demo-Story (live, nicht vorab erledigt):** als Makindye → *Listings* → Need „Amoxicillin“ aufklappen (Najjera oben, Ggaba näher aber nur 40 %, Wakiso weit) → bei Najjera *Reach out* + Nachricht → als Najjera: oranger Kreis am Amoxicillin-Listing, Nachricht aufklappen → *Accept* / *Email* → als Makindye *Received* → Gesuch erledigt, steht in *History*; Najjera hat noch 700.
 
 ## Offen / Ideen
 
@@ -213,7 +215,6 @@ Inhalt: 43 Offers (41 aktiv, 40 auf `/browse` = 2 Seiten; alle Einheiten-Filter 
   - `base_unit` ist heuristisch (~11 % landen auf `unit`) → bei Bedarf Regeln in `baseUnit()` schärfen.
   - Wikidata: kennt die EML-Zugehörigkeit praktisch nicht, liefert aber pro Wirkstoff ATC (P267), RxNorm (P3345), INN (P2275) → als `Enricher` vorgesehen (Platzhalter in `import-products.ts`). MSF-Listen nur als PDF.
   - Neue Quelle = neuer Adapter in `backend/scripts/sources/`.
-- Impact-Statistiken.
 
 ## Schema-Änderungen
 
