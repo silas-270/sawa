@@ -1,18 +1,18 @@
 import { TransfersScreen } from "@/components/transfers-screen";
 import {
   getActiveTransfers,
-  getClinic,
+  getClinicSession,
   getNearbyClinics,
   getStockAlerts,
 } from "@/lib/transfer-data";
 
 export default async function Home() {
-  const [clinic, alerts, transfers, nearbyClinics] = await Promise.all([
-    getClinic(),
+  const [session, alerts, transfers, nearbyClinics] = await Promise.all([
+    getClinicSession(),
     getStockAlerts(),
     getActiveTransfers(),
     getNearbyClinics(),
   ]);
 
-  return <TransfersScreen {...{ clinic, alerts, transfers, nearbyClinics }} />;
+  return <TransfersScreen clinic={session.clinic} {...{ alerts, transfers, nearbyClinics }} />;
 }

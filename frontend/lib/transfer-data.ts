@@ -1,6 +1,13 @@
 export type Clinic = {
+  id: string;
   name: string;
+  latitude: number;
+  longitude: number;
   inventoryUpdated: string;
+};
+
+export type ClinicSession = {
+  clinic: Clinic;
 };
 
 export type StockAlert =
@@ -16,8 +23,16 @@ export type Transfer = {
   status: "Pickup scheduled" | "Offer drafted" | "Request drafted";
 };
 
-export async function getClinic(): Promise<Clinic> {
-  return { name: "Riverside Clinic", inventoryUpdated: "Today" };
+export async function getClinicSession(): Promise<ClinicSession> {
+  return {
+    clinic: {
+      id: "luanda-demo-clinic",
+      name: "Luanda Demo Clinic",
+      latitude: -8.8383,
+      longitude: 13.2344,
+      inventoryUpdated: "Today",
+    },
+  };
 }
 
 export async function getStockAlerts(): Promise<StockAlert[]> {
