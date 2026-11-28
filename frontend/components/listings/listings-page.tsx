@@ -120,7 +120,7 @@ function ListingList({ data, reload, onCreate }: { data: ReturnType<typeof useLo
       {data.error && <ErrorState message={data.error} onRetry={data.reload} />}
       <Section
         id="my-needs" kind="need" title="My requests" count={activeDemands.length} refreshing={data.loading}
-        empty={<SectionEmpty text="No open needs. Running low on something?" cta="Add a need" onClick={() => onCreate("demand")} />}
+        empty={<SectionEmpty text="No open requests. Running low on something?" cta="Add a request" onClick={() => onCreate("demand")} />}
         action={<SortSelect value={needSort} options={needSortLabels} onChange={setNeedSort} />}
       >
         {sortNeeds(activeDemands, needSort, (d) => news(d).length).map((d) => <DemandItem key={d.id} d={d} onChange={reload} onContact={setContact} onOpen={read(d)} news={news(d)} />)}
@@ -128,7 +128,7 @@ function ListingList({ data, reload, onCreate }: { data: ReturnType<typeof useLo
 
       <Section
         id="my-offers" kind="surplus" title="My offers" count={activeOffers.length} refreshing={data.loading}
-        empty={<SectionEmpty text="Nothing offered right now. Have stock that will expire unused?" cta="Offer surplus" onClick={() => onCreate("offer")} />}
+        empty={<SectionEmpty text="Nothing offered right now. Have stock that will expire unused?" cta="Add an offer" onClick={() => onCreate("offer")} />}
         action={<SortSelect value={surplusSort} options={surplusSortLabels} onChange={setSurplusSort} />}
       >
         {sortSurplus(activeOffers, surplusSort, (o) => news(o).length).map((o) => <OfferItem key={o.id} o={o} onChange={reload} onContact={setContact} onOpen={read(o)} news={news(o)} />)}
@@ -220,8 +220,8 @@ function History({ items }: { items: (OfferRow | DemandRow)[] }) {
             <li key={l.id} className="flex items-center gap-3 px-4 py-2.5">
               <FormTile product={l.product} tone="stone" size="sm" />
               {"expiry_date" in l
-                ? <SurplusIcon label="Surplus" className="size-4" />
-                : <NeedIcon label="Need" className="size-4" />}
+                ? <SurplusIcon label="Offer" className="size-4" />
+                : <NeedIcon label="Request" className="size-4" />}
               <ProductName product={l.product} className="flex-1" />
               <span className="shrink-0 text-xs text-muted-foreground">
                 {l.quantity === 0 ? "fully handed over" : `${qty(l.quantity, l.product.base_unit)} left`}
@@ -537,10 +537,10 @@ function EditDemandDialog({ d, open, onOpenChange, onChange }: { d: DemandRow; o
       <Dialog open={confirmDelete} onOpenChange={setConfirmDelete}>
         <DialogContent className="sm:max-w-sm">
           <DialogHeader>
-            <DialogTitle>Delete this need?</DialogTitle>
+            <DialogTitle>Delete this request?</DialogTitle>
           </DialogHeader>
           <p className="text-sm text-muted-foreground">
-            {d.product.name} will be removed, including all requests with other clinics about it. This cannot be undone.
+            {d.product.name} will be removed, including all contacts with other clinics about it. This cannot be undone.
           </p>
           <div className="flex justify-end gap-2">
             <Button variant="outline" className={secondary} onClick={() => setConfirmDelete(false)}>Cancel</Button>
