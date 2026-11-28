@@ -6,6 +6,7 @@ import { ChevronDown, MessageSquare, PackageOpen, Search, SearchX } from "lucide
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { OfferDetailDialog } from "@/components/offer-detail-dialog";
+import { ClinicName } from "@/components/clinic-profile";
 import { BigQuantity, CardStripe, ClinicAvatar, SectionLabel, SortSelect } from "@/components/listing-ui";
 import { EmptyState, ErrorState, LoadingRegion, Skeleton, Spinner } from "@/components/states";
 import { buttonVariants } from "@/components/ui/button";
@@ -188,14 +189,17 @@ export function OfferBrowser({ signedIn, onRequested }: { signedIn: boolean; onR
           const distance = km(item.distance_km);
           return (
             <li key={item.offer.id} className="flex">
-              <button
-                type="button"
-                onClick={() => setSelected(item)}
-                aria-label={`Reach out about ${item.product.name} from ${item.facility.name}, ${exp}`}
-                className="group relative flex w-full flex-col gap-1 overflow-hidden rounded-xl border bg-card py-4 pl-5 pr-4 text-left transition-colors hover:border-emerald-300 hover:bg-emerald-50/50"
-              >
+              <article className="group relative flex w-full flex-col gap-1 overflow-hidden rounded-xl border bg-card py-4 pl-5 pr-4 transition-colors hover:border-emerald-300 hover:bg-emerald-50/50">
+                {/* Covers the whole card; only the clinic name sits above it (no button inside a button). */}
+                <button
+                  type="button"
+                  onClick={() => setSelected(item)}
+                  aria-label={`Reach out about ${item.product.name} from ${item.facility.name}, ${exp}`}
+                  title={item.product.name}
+                  className="absolute inset-0 cursor-pointer rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+                />
                 <CardStripe className={soon ? "bg-amber-400" : "bg-emerald-600"} />
-                <span className="line-clamp-2 font-semibold" title={item.product.name}>{item.product.name}</span>
+                <span className="line-clamp-2 font-semibold">{item.product.name}</span>
                 <span className="text-xs text-muted-foreground">
                   <span className={cn(soon && "font-medium text-amber-800")}>{exp}</span>
                 </span>
@@ -204,13 +208,15 @@ export function OfferBrowser({ signedIn, onRequested }: { signedIn: boolean; onR
                 </span>
                 <span className="flex min-w-0 items-center gap-2 border-t border-border/60 pt-3 text-sm">
                   <ClinicAvatar id={item.facility.id} name={item.facility.name} small />
-                  <span className="min-w-0 flex-1 truncate font-medium" title={item.facility.name}>{item.facility.name}</span>
+                  <span className="min-w-0 flex-1">
+                    <ClinicName facility={item.facility} className="relative z-10 truncate" />
+                  </span>
                   {distance && <span className="shrink-0 text-xs text-muted-foreground">{distance}</span>}
                 </span>
                 <span className="mt-3 inline-flex items-center justify-center gap-1.5 rounded-lg border border-emerald-800/15 bg-emerald-50 py-1.5 text-sm font-medium text-emerald-900 transition-colors group-hover:border-emerald-800 group-hover:bg-emerald-800 group-hover:text-white">
                   <MessageSquare aria-hidden="true" className="size-4" /> Reach out
                 </span>
-              </button>
+              </article>
             </li>
           );
         })}

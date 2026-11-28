@@ -33,6 +33,7 @@ frontend/                # Next.js 16 + shadcn (base-ui) – eigene Regeln: fron
   components/
     app-shell.tsx, site-header.tsx, site-footer.tsx, auth-links.tsx, require-login.tsx
     states.tsx           # Skeleton, Spinner, EmptyState, ErrorState – für alle Lade-/Leer-/Fehlerzustände nutzen
+    clinic-profile.tsx   # Klinik-Steckbrief: <ClinicName facility={…}/> → Modal. Kliniknamen immer damit anzeigen (nie in button/a/label)
     offer-detail-dialog.tsx, reach-out-form.tsx, product-combobox.tsx, clinic-signup-form.tsx
     home/                # home.tsx, offer-browser.tsx
     listings/            # listings-page.tsx, new-listing-form.tsx, listing-list.tsx (Karten, Kontakte, Sortierung, History)
@@ -55,7 +56,7 @@ backend/
 ### Listings (Karten)
 
 - Karte = ein Listing: Name, Streifen links (Need: Dringlichkeit rot/amber/grau · Surplus: grün, amber wenn bald ablaufend), Icon vor der Menge (↓ blau = Need, ↑ grün = Surplus), rechts Button „x matches“ mit Avataren. **Immer zugeklappt** beim Laden.
-- Aufgeklappt: eine Zeile je Klinik. Menge als `angefragt/meine Menge` (bei bloßen Matches: max. möglich), grün = alles, amber ≥ 50 %, rot < 50 %. Aktionen je Zustand: *Reach out* · *Decline*/*Accept* · *Received* (nur Empfänger) + *Cancel* · *Withdraw*. Erste Nachricht als Box darunter.
+- Aufgeklappt: eine Zeile je Klinik. Menge als `angefragt/meine Menge` (bei bloßen Matches: max. möglich), grün ≥ 80 %, amber ≥ 50 %, rot < 50 %. Aktionen je Zustand: *Reach out* · *Decline*/*Accept* · *Received* (nur Empfänger) + *Cancel* · *Withdraw*. Erste Nachricht als Box darunter.
 - **Neuigkeiten** (neue Nachricht, neues Match, Anfrage angenommen) → oranger Kreis mit Anzahl am Matches-Button; Klick darauf = gelesen. Gespeichert in `localStorage` je Facility (`lib/sawa/seen.ts`, nur pro Gerät). Beim allerersten Besuch zählen nur Nachrichten/Zusagen, nicht alle bestehenden Matches. Header-Badge = Summe aller Kreise.
 - Sortierung „Relevance“: Neues zuerst → offene Anfragen → Dringlichkeit bzw. Ablauf → neueste.
 
@@ -86,6 +87,7 @@ Daten werden **client-seitig** geladen (Pages sind dünne Server-Components, die
 | Offers | `createOffer`, `updateOffer`, `closeOffer`, `deleteOffer`, `myOffers` |
 | Demands | `createDemand`, `updateDemand`, `closeDemand`, `deleteDemand`, `myDemands` |
 | Feed | `getFeed(n)` → `FeedItem[]`: `direction`, `score`, `factors`, `distance_km`, `offer`, `demand`, `product`, `partner`, `match` |
+| Steckbrief | `getClinicProfile(facilityId)` (eingeloggt) → Klinik, `distance_km`, aktive Offers/Demands; `contact_mail` nur falls sichtbar |
 | Browse (**öffentlich**) | `browseOffers({ query, unit, expiresAfter, maxKm, sort, limit, offset })` → `{ items, total }` (RPC `browse_offers`: nur öffentliche Felder, ohne Kontakt-Mail/Koordinaten; eingeloggt ohne eigene Angebote + mit `distance_km`) |
 | Matches | `requestOffer(offerId, qty?, message?)` (legt Demand bei Bedarf selbst an), `proposeMatch(offerId, demandId, qty?, message?)`, `acceptMatch`, `rejectMatch`, `cancelMatch`, `completeMatch`, `myMatches(status?)` (Partner inkl. `contact_mail`, falls sichtbar) |
 | Listings | `myListings()` → Offers/Demands, je mit `contacts: ListingContact[]` (Matches + laufende Kontakte zusammengeführt, `state`: `incoming` \| `accepted` \| `outgoing` \| `possible`, sortiert) · `getInbox()` → `{ received, sent, active, history, actionCount }` |

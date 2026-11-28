@@ -81,6 +81,14 @@ export type InboxItem = MatchWithDetails & {
   sentByMe: boolean
 }
 
+/** Data behind the clinic profile card (logged in only). */
+export type ClinicProfile = {
+  facility: PartnerFacility // contact_mail only if I'm allowed to see it
+  distance_km: number | null // null for my own clinic or missing coordinates
+  offers: (Offer & { product: Product })[] // active and not expired, expiring first
+  demands: DemandWithProduct[] // active, newest first
+}
+
 export type BrowseSort = 'expiry' | 'distance' | 'quantity'
 
 export type BrowseOptions = {
@@ -239,6 +247,36 @@ export function createSawaApi(supabase: SupabaseClient<Database>) {
     async deleteAccount() {
       unwrap(await supabase.rpc('delete_my_account'))
       await supabase.auth.signOut({ scope: 'local' })
+    },
+
+    // ── Clinic profile (any facility) ─────────────────────────────────
+    async getClinicProfile(facilityId: string): Promise<ClinicProfile> {
+      const me = await myId()
+      const today = new Date().toISOString().slice(0, 10)
+      const [facilityRes, offersRes, demandsRes, distanceRes] = await Promise.all([
+        supabase.from('facilities').select('*, contact:facility_contacts(contact_mail)').eq('id', facilityId).single(),
+        supabase
+          .from('offers')
+          .select('*, product:products!inner(*)')
+          .eq('facility_id', facilityId)
+          .eq('status', 'active')
+          .or(`expiry_date.is.null,expiry_date.gte.${today}`)
+          .order('expiry_date', { ascending: true, nullsFirst: false }),
+        supabase
+          .from('demands')
+          .select('*, product:products!inner(*)')
+          .eq('facility_id', facilityId)
+          .eq('status', 'active')
+          .order('created_at', { ascending: false }),
+        me === facilityId ? null : supabase.rpc('facility_distance', { a: me, b: facilityId }),
+      ])
+      const { contact, ...facility } = unwrap(facilityRes) as unknown as Facility & { contact: { contact_mail: string | null } | null }
+      return {
+        facility: { ...facility, contact_mail: contact?.contact_mail ?? null },
+        distance_km: distanceRes ? unwrap(distanceRes) : null,
+        offers: unwrap(offersRes) as unknown as ClinicProfile['offers'],
+        demands: unwrap(demandsRes) as unknown as ClinicProfile['demands'],
+      }
     },
 
     // ── Products (shared catalogue) ───────────────────────────────────

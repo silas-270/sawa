@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { AuthLinks } from "@/components/auth-links";
 import { ReachOutForm } from "@/components/reach-out-form";
+import { ClinicName } from "@/components/clinic-profile";
 import { api } from "@/lib/sawa/client";
 import { expiresSoon, expiryText, formatDate, km, ownerTypeLabel, qty } from "@/lib/sawa/format";
 import type { BrowseItem } from "@/lib/sawa/api";
@@ -52,7 +53,7 @@ function OfferDetail({ item, signedIn, onRequested }: { item: BrowseItem; signed
         {offer.batch_no && (<><dt className="text-muted-foreground">Batch</dt><dd>{offer.batch_no}</dd></>)}
         <dt className="text-muted-foreground">From</dt>
         <dd>
-          {facility.name}
+          <ClinicName facility={facility} />
           <span className="text-muted-foreground"> · {ownerTypeLabel[facility.owner_type]}{km(item.distance_km) ? ` · ${km(item.distance_km)}` : ""}</span>
         </dd>
       </dl>
@@ -65,7 +66,7 @@ function OfferDetail({ item, signedIn, onRequested }: { item: BrowseItem; signed
       ) : contacting ? (
         <div className="border-t pt-4">
           <ReachOutForm
-            to={facility.name}
+            to={facility}
             intent="request"
             unit={product.base_unit}
             maxQty={offer.quantity}

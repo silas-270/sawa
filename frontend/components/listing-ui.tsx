@@ -37,13 +37,13 @@ function avatarColor(id: string): string {
 }
 
 /** Colored initials circle for a clinic (color is stable per id). */
-export function ClinicAvatar({ id, name, small }: { id: string; name: string; small?: boolean }) {
+export function ClinicAvatar({ id, name, small, large }: { id: string; name: string; small?: boolean; large?: boolean }) {
   return (
     <span
       aria-hidden="true"
       className={cn(
         "grid shrink-0 place-items-center rounded-full font-semibold",
-        small ? "size-6 text-[10px] ring-2 ring-card" : "size-9 text-xs",
+        small ? "size-6 text-[10px] ring-2 ring-card" : large ? "size-14 text-lg" : "size-9 text-xs",
         avatarColor(id),
       )}
     >

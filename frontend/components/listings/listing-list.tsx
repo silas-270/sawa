@@ -6,6 +6,7 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { ReachOutForm } from "@/components/reach-out-form";
+import { ClinicName } from "@/components/clinic-profile";
 import { BigQuantity, CardStripe, ClinicAvatar, SectionLabel, SortSelect } from "@/components/listing-ui";
 import { ErrorState, LoadingRegion, Skeleton, Spinner } from "@/components/states";
 import type { Mode } from "./new-listing-form";
@@ -98,7 +99,7 @@ export function ListingList({ refreshKey, onCreate }: { refreshKey: number; onCr
           {contact && (
             <>
               <DialogHeader>
-                <DialogTitle>Reach out to {contact.partner.name}</DialogTitle>
+                <DialogTitle>Reach out to <ClinicName facility={contact.partner} /></DialogTitle>
               </DialogHeader>
               <p className="text-sm text-muted-foreground">
                 {contact.product.name} ·{" "}
@@ -109,7 +110,7 @@ export function ListingList({ refreshKey, onCreate }: { refreshKey: number; onCr
               </p>
               <ReachOutForm
                 key={`${contact.offer.id}:${contact.demand.id}`}
-                to={contact.partner.name}
+                to={contact.partner}
                 intent={contact.direction === "incoming" ? "request" : "offer"}
                 unit={contact.product.base_unit}
                 maxQty={Math.min(contact.offer.quantity, contact.demand.quantity)}
@@ -546,9 +547,9 @@ function Avatar({ c, small }: { c: ListingContact; small?: boolean }) {
   return <ClinicAvatar id={c.partner.id} name={c.partner.name} small={small} />;
 }
 
-/** How much of my listing this contact covers: green = all, amber = at least half, red = less. */
+/** How much of my listing this contact covers: green = at least 80 %, amber = at least half, red = less. */
 function coverageColor(ratio: number): string {
-  if (ratio >= 1) return "text-emerald-700";
+  if (ratio >= 0.8) return "text-emerald-700";
   if (ratio >= 0.5) return "text-amber-700";
   return "text-rose-600";
 }
@@ -575,7 +576,7 @@ function ContactRow({ c, unit, myQuantity, onChange, onContact }: { c: ListingCo
         <Avatar c={c} />
         <div className="min-w-0 flex-1">
           <p className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-            <span className="truncate text-sm font-medium">{c.partner.name}</span>
+            <ClinicName facility={c.partner} className="truncate text-sm" />
             {pill && <Pill className={pill.className}>{pill.label}</Pill>}
           </p>
           <p className="text-xs text-muted-foreground tabular-nums">
