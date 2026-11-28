@@ -5,7 +5,8 @@ import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/states";
 import { Input } from "@/components/ui/input";
 import { ProductCombobox } from "@/components/product-combobox";
-import { NeedIcon, primary, SurplusIcon } from "@/components/listing-ui";
+import { NeedIcon, primary, sheetAction, SurplusIcon } from "@/components/listing-ui";
+import { cn } from "@/lib/utils";
 import { api } from "@/lib/sawa/client";
 import { errorMessage, notifyDataChanged } from "@/lib/sawa/hooks";
 import { urgencyLabel } from "@/lib/sawa/format";
@@ -13,7 +14,7 @@ import type { Product, Urgency } from "@/lib/sawa/api";
 
 export type Mode = "offer" | "demand";
 const toggle =
-  "flex flex-1 items-center justify-center gap-2 rounded-lg border bg-card px-3 py-2 text-sm font-medium transition-colors hover:bg-(--paper-deep) aria-pressed:border-(--brand) aria-pressed:bg-(--brand-tint) aria-pressed:text-(--brand-ink) focus-visible:ring-2 focus-visible:ring-ring outline-none";
+  "flex flex-1 items-center justify-center gap-2 rounded-xl border-2 bg-card px-3 py-2.5 text-sm font-medium transition-colors hover:bg-(--paper-deep) aria-pressed:border-(--brand) aria-pressed:bg-(--brand-tint) aria-pressed:text-(--brand-ink) focus-visible:ring-2 focus-visible:ring-ring outline-none";
 
 export function NewListingForm({ onCreated, initialMode = "offer" }: { onCreated: () => void; initialMode?: Mode }) {
   const [mode, setMode] = useState<Mode>(initialMode);
@@ -68,32 +69,32 @@ export function NewListingForm({ onCreated, initialMode = "offer" }: { onCreated
       </div>
 
       <form onSubmit={submit} className="grid gap-4">
-        <div className="grid gap-1 text-sm">
+        <div className="grid gap-1.5 text-sm font-medium">
           <span>Medicine</span>
           <ProductCombobox key={formKey} value={product} onChange={setProduct} />
         </div>
 
-        <label className="grid gap-1 text-sm">
+        <label className="grid gap-1.5 text-sm font-medium">
           Quantity
           <span className="flex items-center gap-2">
-            <Input type="number" min={1} required value={quantity} onChange={(e) => setQuantity(e.target.value)} className="w-36 tabular-nums" />
-            <span className="text-muted-foreground">{product?.base_unit ?? "units"}</span>
+            <Input type="number" inputMode="numeric" min={1} required value={quantity} onChange={(e) => setQuantity(e.target.value)} className="w-36 font-semibold tabular-nums" />
+            <span className="font-normal text-muted-foreground">{product?.base_unit ?? "units"}</span>
           </span>
         </label>
 
         {mode === "offer" ? (
-          <div className="flex flex-wrap gap-4">
-            <label className="grid gap-1 text-sm">
+          <div className="grid grid-cols-2 gap-3">
+            <label className="grid gap-1.5 text-sm font-medium">
               Expiry date
-              <Input type="date" value={expiry} onChange={(e) => setExpiry(e.target.value)} className="w-44" />
+              <Input type="date" value={expiry} onChange={(e) => setExpiry(e.target.value)} />
             </label>
-            <label className="grid gap-1 text-sm">
-              Batch (optional)
-              <Input value={batch} onChange={(e) => setBatch(e.target.value)} className="w-40" />
+            <label className="grid gap-1.5 text-sm font-medium">
+              <span>Batch <span className="font-normal text-muted-foreground">(optional)</span></span>
+              <Input value={batch} onChange={(e) => setBatch(e.target.value)} placeholder="e.g. AB-1234" />
             </label>
           </div>
         ) : (
-          <fieldset className="grid gap-1 text-sm">
+          <fieldset className="grid gap-1.5 text-sm font-medium">
             <legend>How urgent?</legend>
             <div className="mt-1 flex gap-2">
               {(["low", "medium", "high"] as Urgency[]).map((u) => (
@@ -106,7 +107,7 @@ export function NewListingForm({ onCreated, initialMode = "offer" }: { onCreated
         )}
 
         {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
-        <Button type="submit" disabled={busy} className={`justify-self-start ${primary}`}>
+        <Button type="submit" disabled={busy} className={cn(primary, sheetAction)}>
           {busy ? <><Spinner /> Saving…</> : mode === "offer" ? "Offer surplus" : "Post need"}
         </Button>
       </form>

@@ -5,7 +5,7 @@
  * expandable contact rows with the match actions, and the closed listings as History.
  */
 
-import { Children, useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
+import { Children, useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { CaretDown, ChatCircleDots, Check, EnvelopeSimple, PencilSimple, Plus } from "@phosphor-icons/react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -20,7 +20,7 @@ import { api } from "@/lib/sawa/client";
 import { errorMessage, notifyDataChanged, useDataVersion, useLoader, useSession } from "@/lib/sawa/hooks";
 import { expiresSoon, expiryText, km, qty, urgencyLabel } from "@/lib/sawa/format";
 import type { ContactState, FeedItem, ListingContact, MyListings, Urgency } from "@/lib/sawa/api";
-import { ensureBaseline, loadSeen, markSeen, newsFor, type News } from "@/lib/sawa/seen";
+import { markSeen, newsFor, syncSeen, type News, type SeenStore } from "@/lib/sawa/seen";
 import { BigQuantity, CountPill, FormTile, NeedIcon, primary, ProductName, secondary, SortSelect, SurplusIcon, type ListingProduct, type Tone } from "@/components/listing-ui";
 import { ClinicPhoto } from "@/components/clinic-photo";
 
@@ -77,10 +77,18 @@ function ListingList({ data, reload, onCreate }: { data: ReturnType<typeof useLo
   const [surplusSort, setSurplusSort] = useState<SurplusSort>("relevance");
 
   const facilityId = data.data ? (data.data.offers[0]?.facility_id ?? data.data.demands[0]?.facility_id ?? null) : null;
-  const seenSnapshot = useMemo(() => (facilityId ? loadSeen(facilityId) : null), [facilityId]);
+  // Read state from the DB, loaded once per facility (fixed snapshot for this visit).
+  // `undefined` = still loading → no orange circles yet instead of a flash of false news.
+  const [seen, setSeen] = useState<{ facilityId: string; snapshot: SeenStore | null } | undefined>();
+  const seenLoaded = seen?.facilityId === facilityId;
   useEffect(() => {
-    if (facilityId && data.data) ensureBaseline(facilityId, [...data.data.offers, ...data.data.demands]);
-  }, [facilityId, data.data]);
+    if (!facilityId || !data.data || seenLoaded) return;
+    let live = true;
+    syncSeen(facilityId, [...data.data.offers, ...data.data.demands])
+      .then((snapshot) => { if (live) setSeen({ facilityId, snapshot }); })
+      .catch(() => { if (live) setSeen({ facilityId, snapshot: null }); });
+    return () => { live = false; };
+  }, [facilityId, data.data, seenLoaded]);
 
   if (data.error && !data.data) return <ErrorState message={data.error} onRetry={data.reload} />;
   if (!data.data) return <ListingsSkeleton />;
@@ -89,7 +97,7 @@ function ListingList({ data, reload, onCreate }: { data: ReturnType<typeof useLo
   const activeDemands = demands.filter((d) => d.status === "active");
   const closed = [...offers.filter((o) => o.status === "closed"), ...demands.filter((d) => d.status === "closed")];
 
-  const news = (l: { id: string; contacts: ListingContact[] }) => newsFor(seenSnapshot, l.id, l.contacts);
+  const news = (l: { id: string; contacts: ListingContact[] }) => (seen && seenLoaded ? newsFor(seen.snapshot, l.id, l.contacts) : []);
   const read = (l: { id: string; contacts: ListingContact[] }) => () => { if (facilityId) markSeen(facilityId, l.id, l.contacts); };
 
   if (!offers.length && !demands.length) {
@@ -235,14 +243,14 @@ function ListingsSkeleton() {
           {Array.from({ length: cards }, (_, i) => (
             <div key={i} className="card-surface flex gap-4 p-4">
               <Skeleton className="size-12 rounded-xl" />
-              <span className="grid flex-1 gap-3">
+              <span className="grid min-w-0 flex-1 gap-3">
                 <span className="flex justify-between gap-4">
                   <Skeleton className="h-4.5 w-1/2" />
                   <Skeleton className="h-3.5 w-14" />
                 </span>
-                <span className="flex items-end justify-between gap-4">
+                <span className="flex flex-wrap items-end justify-between gap-x-4 gap-y-3">
                   <Skeleton className="h-8 w-28" />
-                  <Skeleton className="h-8 w-32 rounded-full" />
+                  <Skeleton className="h-8 w-32 rounded-full max-sm:h-9 max-sm:w-full" />
                 </span>
               </span>
             </div>
@@ -349,13 +357,13 @@ function ListingCard({
     <article className="card-surface relative overflow-hidden" title={label} aria-label={label}>
       <div className="flex gap-4 p-4">
         <FormTile product={product} tone={tone} />
-        <div className="grid min-w-0 flex-1 gap-1.5">
-          <div className="flex items-start gap-3">
+        <div className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)] gap-1.5">
+          <div className="flex items-start gap-2 sm:gap-3">
             <h3 className="flex min-w-0 flex-1"><ProductName product={product} /></h3>
-            <span className="pt-0.5 text-xs text-muted-foreground">{aside}</span>
+            <span className="shrink-0 whitespace-nowrap pt-0.5 text-xs text-muted-foreground">{aside}</span>
             <Button size="icon-sm" variant="ghost" aria-label="Edit" title="Edit" onClick={onEdit} className="-mt-1 text-muted-foreground hover:bg-(--paper-deep)"><PencilSimple weight="duotone" /></Button>
           </div>
-          <div className="flex items-end justify-between gap-4">
+          <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-3">
             <BigQuantity kind={kind} quantity={quantity} unit={unit} />
             {contacts.length === 0 ? (
               <span className="pb-1 text-right text-sm text-muted-foreground" title={kind === "need" ? "As soon as a clinic offers this, it shows up here." : "As soon as a clinic needs this, it shows up here."}>
@@ -369,14 +377,15 @@ function ListingCard({
                 onClick={() => { setExpanded((v) => !v); setOpened(true); onOpen?.(); }}
                 className={cn(
                   "relative flex items-center gap-2 rounded-full border bg-card py-1 pl-1 pr-3 text-sm font-medium transition-colors hover:bg-(--paper-deep)",
+                  "max-sm:w-full max-sm:py-1.5 max-sm:pl-1.5 max-sm:active:bg-(--paper-deep)",
                   expanded && "bg-(--paper-deep)",
                 )}
               >
                 <span aria-hidden="true" className="flex -space-x-2">
-                  {contacts.slice(0, 3).map((c) => <ClinicPhoto key={c.key} id={c.partner.id} name={c.partner.name} size={24} ring />)}
+                  {contacts.slice(0, 3).map((c) => <ClinicPhoto key={c.key} name={c.partner.name} photo={c.partner.photo_url} size={24} ring />)}
                 </span>
                 {matchesLabel}
-                <CaretDown weight="bold" aria-hidden="true" className={cn("size-4 text-muted-foreground transition-transform", expanded && "rotate-180")} />
+                <CaretDown weight="bold" aria-hidden="true" className={cn("size-4 text-muted-foreground transition-transform max-sm:ml-auto", expanded && "rotate-180")} />
                 {unread > 0 && (
                   <span
                     className="absolute -right-1.5 -top-1.5 grid size-5 place-items-center rounded-full bg-(--ochre) text-[11px] font-semibold text-white tabular-nums ring-2 ring-card"
@@ -612,8 +621,8 @@ function ContactRow({ c, unit, myQuantity, onChange, onContact }: { c: ListingCo
   return (
     <li className={cn("grid gap-2 px-4 py-3", c.state === "incoming" && "bg-(--ochre-tint)/40")}>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-        <ClinicPhoto id={c.partner.id} name={c.partner.name} size={40} shape="tile" />
-        <div className="min-w-0 flex-1">
+        <ClinicPhoto name={c.partner.name} photo={c.partner.photo_url} size={40} shape="tile" />
+        <div className="min-w-0 flex-1 max-sm:basis-[calc(100%-3.25rem)]">
           <p className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
             <ClinicName facility={c.partner} className="truncate text-sm" />
             {stamp && <span className={cn("rounded-full px-2 py-0.5 text-xs font-medium", stamp.className)}>{stamp.label}</span>}
@@ -626,7 +635,7 @@ function ContactRow({ c, unit, myQuantity, onChange, onContact }: { c: ListingCo
             {km(c.distance_km) ? ` · ${km(c.distance_km)} away` : ""}
           </p>
         </div>
-        <div className="ml-13 flex shrink-0 items-center gap-1.5 sm:ml-0">
+        <div className="ml-13 flex shrink-0 flex-wrap items-center gap-1.5 max-sm:*:h-9 max-sm:*:px-3.5 sm:ml-0">
           {c.state === "possible" && c.feed && (
             <Button size="sm" variant="outline" className={smallSecondary} onClick={() => onContact(c.feed!)}><ChatCircleDots weight="duotone" /> Reach out</Button>
           )}

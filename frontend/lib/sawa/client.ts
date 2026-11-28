@@ -8,6 +8,6 @@ import { getSawaBrowserClient } from "./browser";
 export const supabase = getSawaBrowserClient(); // @supabase/ssr returns a singleton in the browser
 export const api = createSawaApi(supabase);
 
-/** Auth routes. Login page does not exist yet → null (UI shows registration instead). */
+/** Auth routes. For a login link that returns to the current page use loginHref(next) from ./redirect. */
 export const SIGN_UP_HREF = "/sign-up";
-export const LOGIN_HREF: string | null = null;
+export const LOGIN_HREF = "/login";

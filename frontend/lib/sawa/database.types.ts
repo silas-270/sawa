@@ -71,6 +71,7 @@ export type Database = {
           name: string
           organisation_name: string | null
           owner_type: Database["public"]["Enums"]["owner_type"]
+          photo_url: string | null
         }
         Insert: {
           created_at?: string
@@ -80,6 +81,7 @@ export type Database = {
           name: string
           organisation_name?: string | null
           owner_type: Database["public"]["Enums"]["owner_type"]
+          photo_url?: string | null
         }
         Update: {
           created_at?: string
@@ -89,6 +91,7 @@ export type Database = {
           name?: string
           organisation_name?: string | null
           owner_type?: Database["public"]["Enums"]["owner_type"]
+          photo_url?: string | null
         }
         Relationships: []
       }
@@ -152,6 +155,32 @@ export type Database = {
             foreignKeyName: "facility_routes_to_id_fkey"
             columns: ["to_id"]
             isOneToOne: false
+            referencedRelation: "facilities"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      facility_seen: {
+        Row: {
+          facility_id: string
+          store: Json
+          updated_at: string
+        }
+        Insert: {
+          facility_id?: string
+          store?: Json
+          updated_at?: string
+        }
+        Update: {
+          facility_id?: string
+          store?: Json
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "facility_seen_facility_id_fkey"
+            columns: ["facility_id"]
+            isOneToOne: true
             referencedRelation: "facilities"
             referencedColumns: ["id"]
           },
@@ -335,6 +364,8 @@ export type Database = {
         }[]
       }
       delete_my_account: { Args: never; Returns: undefined }
+      demand_open: { Args: { p_demand_id: string }; Returns: number }
+      ensure_seen_baseline: { Args: { p_store: Json }; Returns: Json }
       facility_distance: { Args: { a: string; b: string }; Returns: number }
       get_feed: {
         Args: { n?: number }
@@ -355,6 +386,10 @@ export type Database = {
         Returns: number
       }
       import_products: { Args: { items: Json }; Returns: number }
+      mark_seen: {
+        Args: { p_listing_id: string; p_signatures: string[] }
+        Returns: undefined
+      }
       match_factors: {
         Args: {
           d: Database["public"]["Tables"]["demands"]["Row"]
@@ -369,6 +404,7 @@ export type Database = {
         }
         Returns: number
       }
+      offer_available: { Args: { p_offer_id: string }; Returns: number }
       propose_match: {
         Args: {
           p_demand_id: string

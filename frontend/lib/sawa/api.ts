@@ -102,7 +102,7 @@ export type BrowseOptions = {
 }
 
 /** Public facility fields (what logged-out visitors may see). */
-export type PublicFacility = Pick<Facility, 'id' | 'name' | 'owner_type' | 'organisation_name'>
+export type PublicFacility = Pick<Facility, 'id' | 'name' | 'owner_type' | 'organisation_name' | 'photo_url'>
 
 /** One row of the public offer list. */
 export type BrowseItem = {
@@ -161,6 +161,8 @@ function unwrap<T>(res: { data: T | null; error: unknown }): T {
 const OFFER_DETAILS = '*, product:products!inner(*), facility:facilities!inner(*)'
 
 // ─── API ────────────────────────────────────────────────────────────────
+const PHOTO_BUCKET = 'clinic-photos'
+
 export function createSawaApi(supabase: SupabaseClient<Database>) {
   async function myId(): Promise<string> {
     const { data, error } = await supabase.auth.getSession()
@@ -204,6 +206,7 @@ export function createSawaApi(supabase: SupabaseClient<Database>) {
     async signUp(email: string, password: string, facility: FacilitySignup, emailRedirectTo?: string) {
       const { data, error } = await supabase.auth.signUp({ email, password, options: { data: facility, emailRedirectTo } })
       if (error) throw error
+      if (data.session) void api.syncRoutes() // facility exists now (trigger) → fetch road distances
       return data // data.session is null if email confirmation is enabled
     },
 
@@ -221,8 +224,14 @@ export function createSawaApi(supabase: SupabaseClient<Database>) {
     async getMyFacility(): Promise<MyFacility> {
       const id = await myId()
       const row = unwrap(
-        await supabase.from('facilities').select('*, contact:facility_contacts(contact_mail)').eq('id', id).single(),
-      ) as unknown as Facility & { contact: { contact_mail: string | null } | null }
+        await supabase.from('facilities').select('*, contact:facility_contacts(contact_mail)').eq('id', id).maybeSingle(),
+      ) as unknown as (Facility & { contact: { contact_mail: string | null } | null }) | null
+      if (!row) {
+        // Session of a deleted account (e.g. demo accounts after load_demo_state()): the token is
+        // still valid for up to an hour, but the facility is gone → log out locally, show "Log in".
+        await supabase.auth.signOut({ scope: 'local' })
+        throw new Error('This account no longer exists. Please log in again.')
+      }
       const { contact, ...facility } = row
       return { ...facility, contact_mail: contact?.contact_mail ?? null }
     },
@@ -233,7 +242,59 @@ export function createSawaApi(supabase: SupabaseClient<Database>) {
       if (contact_mail !== undefined) {
         unwrap(await supabase.from('facility_contacts').upsert({ facility_id: id, contact_mail }))
       }
+      // moving deletes the cached routes (DB trigger) → fetch new ones in the background
+      if ('lat' in patch || 'lng' in patch) void api.syncRoutes()
       return api.getMyFacility()
+    },
+
+    /** Upload a new clinic photo (replaces the old one). Resize before, max 5 MB, jpeg/png/webp. */
+    async uploadClinicPhoto(file: Blob): Promise<MyFacility> {
+      const id = await myId()
+      const bucket = supabase.storage.from(PHOTO_BUCKET)
+      const { data: old } = await bucket.list(id)
+      const ext = file.type === 'image/png' ? 'png' : file.type === 'image/webp' ? 'webp' : 'jpg'
+      const path = `${id}/${Date.now()}.${ext}` // new name each time → no stale CDN/browser cache
+      const { error } = await bucket.upload(path, file, { contentType: file.type || 'image/jpeg', cacheControl: '31536000' })
+      if (error) throw error
+      unwrap(await supabase.from('facilities').update({ photo_url: bucket.getPublicUrl(path).data.publicUrl }).eq('id', id))
+      if (old?.length) await bucket.remove(old.map((o) => `${id}/${o.name}`))
+      return api.getMyFacility()
+    },
+
+    async removeClinicPhoto(): Promise<MyFacility> {
+      const id = await myId()
+      const bucket = supabase.storage.from(PHOTO_BUCKET)
+      unwrap(await supabase.from('facilities').update({ photo_url: null }).eq('id', id))
+      const { data: old } = await bucket.list(id)
+      if (old?.length) await bucket.remove(old.map((o) => `${id}/${o.name}`))
+      return api.getMyFacility()
+    },
+
+    /**
+     * Fetch real road distances for my facility (Edge Function `sync-routes`, only missing pairs).
+     * Called automatically after sign-up and after moving; never throws (straight line is the fallback).
+     */
+    async syncRoutes(): Promise<{ fetched: number } | null> {
+      const { data, error } = await supabase.functions.invoke('sync-routes', { body: {} })
+      return error ? null : (data as { fetched: number })
+    },
+
+    // ── Read state (orange circles in Listings) ───────────────────────
+    /** My read state, or null if I never opened Listings. */
+    async getSeen(): Promise<Record<string, string[]> | null> {
+      const id = await myId()
+      const row = unwrap(await supabase.from('facility_seen').select('store').eq('facility_id', id).maybeSingle()) as { store: unknown } | null
+      return (row?.store as Record<string, string[]> | undefined) ?? null
+    },
+
+    /** Store the baseline unless there is one already; returns the current store. */
+    async ensureSeenBaseline(store: Record<string, string[]>): Promise<Record<string, string[]>> {
+      return unwrap(await supabase.rpc('ensure_seen_baseline', { p_store: store })) as Record<string, string[]>
+    },
+
+    /** Mark one listing as read (merges into the store). */
+    async markSeen(listingId: string, signatures: string[]) {
+      unwrap(await supabase.rpc('mark_seen', { p_listing_id: listingId, p_signatures: signatures }))
     },
 
     /** Change login email / password. */
@@ -241,6 +302,16 @@ export function createSawaApi(supabase: SupabaseClient<Database>) {
       const { data, error } = await supabase.auth.updateUser(changes)
       if (error) throw error
       return data
+    },
+
+    /**
+     * Sends a password-reset mail. The link leads to `redirectTo?code=…` (PKCE) – open it in the
+     * same browser; the route exchanges the code for a session, then set the new password with
+     * updateCredentials({ password }).
+     */
+    async sendPasswordReset(email: string, redirectTo: string) {
+      const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo })
+      if (error) throw error
     },
 
     /** Deletes the account incl. facility, offers and demands. */

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
+import { usePathname } from "next/navigation";
 import { EnvelopeSimple } from "@phosphor-icons/react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
@@ -89,10 +90,11 @@ export function ClinicProfileCard({
   isMe?: boolean;
   error?: ReactNode;
 }) {
+  const pathname = usePathname();
   return (
     <article>
       <header className="grid justify-items-center gap-2 rounded-t-xl border-b bg-(--paper) px-6 pt-8 pb-5 text-center">
-        <ClinicAvatar id={facility.id} name={facility.name} large />
+        <ClinicAvatar name={facility.name} photo={facility.photo_url} large />
         <DialogTitle className="text-xl leading-tight font-semibold">{facility.name}</DialogTitle>
         <DialogDescription className={cn(!facility.organisation_name && "sr-only")}>
           {facility.organisation_name ?? `Profile of ${facility.name}`}
@@ -107,7 +109,7 @@ export function ClinicProfileCard({
         {!signedIn ? (
           <div className="grid justify-items-center gap-3 text-center">
             <p className="text-muted-foreground">Log in or register your clinic to see distance, surplus and needs.</p>
-            <AuthLinks />
+            <AuthLinks next={pathname} />
           </div>
         ) : error ? (
           error

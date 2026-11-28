@@ -23,7 +23,7 @@ import { BigQuantity, CountPill, duotone, FormTile, primary, ProductName, second
 
 const PAGE = 20;
 const UNITS = ["tablet", "capsule", "ml", "vial", "ampoule", "sachet", "unit"];
-const selectClass = "h-9 cursor-pointer rounded-lg border bg-card px-2.5 text-sm outline-none hover:bg-(--paper-deep) focus-visible:ring-2 focus-visible:ring-ring";
+const selectClass = "select-chevron h-9 cursor-pointer rounded-lg border bg-card pl-2.5 pr-8 text-sm outline-none hover:bg-(--paper-deep) focus-visible:ring-2 focus-visible:ring-ring";
 const sortLabels: Record<BrowseSort, string> = { expiry: "Expiring first", distance: "Nearest first", quantity: "Largest quantity" };
 
 const NoResultsIcon = duotone(MagnifyingGlassMinus);
@@ -245,7 +245,7 @@ function OfferBrowser({ signedIn }: { signedIn: boolean }) {
                   <BigQuantity kind="surplus" quantity={item.offer.quantity} unit={item.product.base_unit} />
                 </span>
                 <span className="flex min-w-0 items-center gap-2 border-t pt-3 text-sm">
-                  <ClinicPhoto id={item.facility.id} name={item.facility.name} size={24} />
+                  <ClinicPhoto name={item.facility.name} photo={item.facility.photo_url} size={24} />
                   <span className="min-w-0 flex-1">
                     <ClinicName facility={item.facility} className="relative z-10 truncate" />
                   </span>

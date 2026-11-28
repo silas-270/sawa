@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { CaretDown, SignOut, UserCircle } from "@phosphor-icons/react";
+import { CaretDown, MagnifyingGlass, Package, Swap, SignOut, UserCircle, type Icon } from "@phosphor-icons/react";
 import { buttonVariants } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -31,29 +31,25 @@ export function SiteHeader() {
   const clinicName = facility?.name ?? "My clinic";
   const onAccount = pathname.startsWith("/account");
 
-  const nav = [
-    { href: "/browse", label: "Browse" },
-    ...(signedIn
-      ? [
-          { href: "/listings", label: "Listings" },
-          { href: "/inventory", label: "Inventory" },
-        ]
-      : []),
-  ];
+  const nav = navItems(signedIn);
 
+  // Leave protected pages behind; replace() so "back" doesn't return to them.
   async function signOut() {
-    await api.signOut();
-    router.push("/");
+    try {
+      await api.signOut();
+    } finally {
+      router.replace("/browse");
+    }
   }
 
   return (
     <header className="relative isolate shrink-0 overflow-hidden border-b bg-card">
       <HeaderDoodles pathname={pathname} className="absolute inset-x-0 top-1/2 -z-10 -translate-y-1/2" />
-      <div className="mx-auto flex max-w-5xl flex-wrap items-center gap-x-8 gap-y-2 px-5 py-3.5 sm:px-8">
+      <div className="mx-auto flex max-w-5xl items-center gap-x-8 gap-y-2 px-4 py-2.5 sm:px-8 sm:py-3.5">
         <Link href="/" aria-label="Sawa" className="-ml-1 rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring">
           <SawaLogo />
         </Link>
-        <nav aria-label="Main navigation" className="flex flex-wrap gap-1">
+        <nav aria-label="Main navigation" className="hidden flex-wrap gap-1 sm:flex">
           {nav.map((item) => (
             <Link
               key={item.href}
@@ -81,13 +77,13 @@ export function SiteHeader() {
                   "hover:bg-(--brand-tint) data-popup-open:bg-(--brand-tint) data-current:bg-(--brand-tint)",
                 )}
               >
-                {facility && <ClinicPhoto id={facility.id} name={clinicName} size={36} />}
+                {facility && <ClinicPhoto name={clinicName} photo={facility.photo_url} size={36} />}
                 <span className="sr-only">{clinicName}, account menu</span>
                 <CaretDown weight="bold" aria-hidden="true" className="size-4 motion-safe:transition-transform group-data-popup-open:rotate-180" />
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="w-64">
                 <div className="flex items-center gap-2.5 px-2 py-1.5">
-                  {facility && <ClinicPhoto id={facility.id} name={clinicName} size={36} shape="tile" />}
+                  {facility && <ClinicPhoto name={clinicName} photo={facility.photo_url} size={36} shape="tile" />}
                   <div className="min-w-0">
                     <p className="truncate text-sm font-medium text-foreground" title={clinicName}>{clinicName}</p>
                     {facility?.organisation_name && (
@@ -105,10 +101,65 @@ export function SiteHeader() {
               </DropdownMenuContent>
             </DropdownMenu>
           ) : (
-            <AuthLinks className="[&>*]:h-9 [&>*]:px-3 [&>*]:text-[0.9375rem]" />
+            <AuthLinks next={pathname} compact className="[&>*]:h-9 [&>*]:px-3 [&>*]:text-[0.9375rem]" />
           )}
         </div>
       </div>
     </header>
+  );
+}
+
+type NavItem = { href: string; label: string; icon: Icon };
+
+function navItems(signedIn: boolean): NavItem[] {
+  return [
+    { href: "/browse", label: "Browse", icon: MagnifyingGlass },
+    ...(signedIn
+      ? [
+          { href: "/listings", label: "Listings", icon: Swap },
+          { href: "/inventory", label: "Inventory", icon: Package },
+        ]
+      : []),
+  ];
+}
+
+/**
+ * Phones only: the main navigation as a bottom tab bar (thumb reach), instead of the pills in the header.
+ * Signed out there is only "Browse" – the header's Log in / Register links cover the rest, so no bar.
+ * Renders its own spacer so the page footer never hides behind it.
+ */
+export function MobileTabBar() {
+  const pathname = usePathname();
+  const { signedIn } = useSession();
+  if (!signedIn) return null;
+  const items = navItems(signedIn);
+  return (
+    <>
+      <div aria-hidden="true" className="h-[calc(4.25rem+env(safe-area-inset-bottom))] shrink-0 sm:hidden" />
+      <nav
+        aria-label="Main navigation"
+        className="fixed inset-x-0 bottom-0 z-40 border-t-2 border-(--border) bg-card/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-sm sm:hidden"
+      >
+        <ul className="mx-auto grid max-w-md grid-cols-3">
+          {items.map(({ href, label, icon: Icon }) => {
+            const active = pathname === href;
+            return (
+              <li key={href}>
+                <Link
+                  href={href}
+                  aria-current={active ? "page" : undefined}
+                  className="group flex flex-col items-center gap-0.5 pt-2 pb-2.5 text-[11px] font-medium text-muted-foreground outline-none aria-[current=page]:text-(--brand-ink) focus-visible:bg-(--paper)"
+                >
+                  <span className="grid h-8 w-14 place-items-center rounded-full transition-colors group-aria-[current=page]:bg-[linear-gradient(90deg,var(--brand-tint)_50%,var(--brand-tint-deep)_50%)] group-active:scale-95">
+                    <Icon weight={active ? "fill" : "duotone"} aria-hidden="true" className="size-5.5" />
+                  </span>
+                  {label}
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
+      </nav>
+    </>
   );
 }

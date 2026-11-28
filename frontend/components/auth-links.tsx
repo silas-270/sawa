@@ -1,21 +1,20 @@
 import Link from "next/link";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import { LOGIN_HREF, SIGN_UP_HREF } from "@/lib/sawa/client";
+import { SIGN_UP_HREF } from "@/lib/sawa/client";
+import { loginHref } from "@/lib/sawa/redirect";
 
 // Same as `primary` in listing-ui.tsx (that module is a client module, so it can't be imported here).
 const primary = "bg-(--brand) text-white hover:bg-(--brand-ink)";
 
-/** "Log in" + "Register clinic" – login is disabled until a login page exists (LOGIN_HREF). */
-export function AuthLinks({ className }: { className?: string }) {
+/** "Log in" + "Register clinic". `next` = page to return to after login (default: /listings). */
+export function AuthLinks({ className, next, compact }: { className?: string; next?: string; compact?: boolean }) {
   return (
-    <div className={cn("flex flex-wrap items-center gap-2", className)}>
-      {LOGIN_HREF ? (
-        <Link href={LOGIN_HREF} className={buttonVariants({ variant: "ghost" })}>Log in</Link>
-      ) : (
-        <Button variant="ghost" type="button" disabled aria-label="Log in (coming soon)">Log in</Button>
-      )}
-      <Link href={SIGN_UP_HREF} className={cn(buttonVariants(), primary)}>Register clinic</Link>
+    <div className={cn("flex flex-wrap items-center gap-2", compact && "flex-nowrap gap-1 sm:gap-2", className)}>
+      <Link href={loginHref(next)} className={buttonVariants({ variant: "ghost" })}>Log in</Link>
+      <Link href={SIGN_UP_HREF} className={cn(buttonVariants(), primary)}>
+        {compact ? <><span className="sm:hidden">Register</span><span className="max-sm:hidden">Register clinic</span></> : "Register clinic"}
+      </Link>
     </div>
   );
 }
