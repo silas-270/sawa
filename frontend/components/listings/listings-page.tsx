@@ -111,7 +111,7 @@ function ListingList({ data, reload, onCreate }: { data: ReturnType<typeof useLo
     <div className="grid gap-10" aria-busy={data.loading}>
       {data.error && <ErrorState message={data.error} onRetry={data.reload} />}
       <Section
-        id="my-needs" kind="need" title="My needs" count={activeDemands.length} refreshing={data.loading}
+        id="my-needs" kind="need" title="My requests" count={activeDemands.length} refreshing={data.loading}
         empty={<SectionEmpty text="No open needs. Running low on something?" cta="Add a need" onClick={() => onCreate("demand")} />}
         action={<SortSelect value={needSort} options={needSortLabels} onChange={setNeedSort} />}
       >
@@ -119,7 +119,7 @@ function ListingList({ data, reload, onCreate }: { data: ReturnType<typeof useLo
       </Section>
 
       <Section
-        id="my-offers" kind="surplus" title="My surplus" count={activeOffers.length} refreshing={data.loading}
+        id="my-offers" kind="surplus" title="My offers" count={activeOffers.length} refreshing={data.loading}
         empty={<SectionEmpty text="Nothing offered right now. Have stock that will expire unused?" cta="Offer surplus" onClick={() => onCreate("offer")} />}
         action={<SortSelect value={surplusSort} options={surplusSortLabels} onChange={setSurplusSort} />}
       >

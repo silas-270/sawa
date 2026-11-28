@@ -4,7 +4,7 @@ import { useId } from "react";
 
 /**
  * Decorative line drawings in the header's empty space, one theme per page:
- * Browse → microscopes, Listings → speech bubbles, Inventory → pills & medicine.
+ * Browse → magnifying glasses, compasses, and brochures, Listings → speech bubbles, Inventory → pills & medicine.
  *
  * One colour (--stone, faded), stroke only, behind the whole header incl. the nav pills. A tile of a few
  * large motifs is sized in CSS pixels and repeated horizontally, so it fills any width without
@@ -24,6 +24,7 @@ type Place = { id: string; x: number; y: number; w: number; h: number; r?: numbe
 
 /** Taller than the header on purpose: the SVG is centred and the header clips it, so motifs at the edges are cut off. */
 const HEIGHT = 96;
+const MOTIF_SCALE = 1.12;
 /** Enough tiles to cover very wide screens; the overflow is clipped. */
 const REPEAT = 7;
 
@@ -31,9 +32,9 @@ const TILES: Record<Theme, { width: number; items: Place[] }> = {
   browse: {
     width: 560,
     items: [
-      { id: "microscope", x: 20, y: 18, w: 64, h: 64, r: -6 },
-      { id: "slide", x: 250, y: 60, w: 66, h: 26, r: -14 },
-      { id: "cell", x: 420, y: 0, w: 38, h: 38 },
+      { id: "magnifying-glass", x: 20, y: 18, w: 64, h: 64, r: -8 },
+      { id: "trifold-brochure", x: 250, y: 49, w: 66, h: 38, r: -14 },
+      { id: "compass", x: 420, y: 6, w: 46, h: 46, r: 12 },
     ],
   },
   listings: {
@@ -60,25 +61,17 @@ function Symbols({ prefix }: { prefix: string }) {
   return (
     <>
       {/* — Browse — */}
-      <symbol id={id("microscope")} viewBox="0 0 40 40">
-        <path d="M7 37h24M10 37v-3h17v3" />
-        <path d="M24 34c5.5-3.5 7-11.5 1.5-18" />
-        <path d="M10 27h13" />
-        <path d="M13.5 6.5 18 4.6l6.2 14.6-4.5 1.9z" />
-        <path d="M12 5.2 11 2.8l5-2.1 1 2.4" />
-        <path d="M21.8 20.4 22 24.5" />
-        <circle cx="26.5" cy="25.5" r="1.8" />
+      <symbol id={id("magnifying-glass")} viewBox="0 0 40 40">
+        <circle cx="16" cy="16" r="12" />
+        <path d="M8.5 16a7.5 7.5 0 0 1 7.5-7.5m8.5 16 2 2m1-1L36 34a1.4 1.4 0 0 1 0 2l-1 1a1.4 1.4 0 0 1-2 0l-8.5-8.5z" />
       </symbol>
-      <symbol id={id("cell")} viewBox="0 0 20 20">
-        <path d="M10 2c4.6 0 8 3.2 8 7.6 0 4.8-3.6 8.4-8.2 8.4C5.4 18 2 14.6 2 10.2 2 5.6 5.4 2 10 2z" />
-        <circle cx="11.5" cy="8.5" r="2.6" />
-        <circle cx="6.5" cy="12.5" r=".8" />
-        <circle cx="12.5" cy="14" r=".6" />
+      <symbol id={id("compass")} viewBox="0 0 32 32">
+        <circle cx="16" cy="16" r="14" />
+        <path d="m22 10-3.5 8.5L10 22l3.5-8.5L22 10Zm-8.5 3.5 5 5M16 2v2.5m0 23V30M2 16h2.5m23 0H30" />
       </symbol>
-      <symbol id={id("slide")} viewBox="0 0 30 12">
-        <rect x="1" y="1" width="28" height="10" rx="1.5" />
-        <circle cx="15" cy="6" r="2.4" />
-        <path d="M4 3.5v5" />
+      <symbol id={id("trifold-brochure")} viewBox="0 0 45 27">
+        <path d="m2 6 13-4 14 4 14-4v19l-14 4-14-4-13 4zM15 2v19M29 6v19" />
+        <path d="m5 10 7-2m-7 6 7-2m6-4 8 2v5l-8-2zm0 9 8 2m6-9 8-2m-8 6 8-2m-8 6 5-1" />
       </symbol>
 
       {/* — Listings — */}
@@ -136,8 +129,6 @@ function Symbols({ prefix }: { prefix: string }) {
 export function HeaderDoodles({ pathname, className }: { pathname: string; className?: string }) {
   const prefix = useId().replace(/:/g, "");
   const theme = THEMES[pathname];
-  if (!theme) return null;
-  const tile = TILES[theme];
 
   return (
     <svg
@@ -146,7 +137,7 @@ export function HeaderDoodles({ pathname, className }: { pathname: string; class
       width="100%"
       height={HEIGHT}
       className={[
-        "pointer-events-none block text-(--stone) opacity-25 [&_*]:[vector-effect:non-scaling-stroke]",
+        "pointer-events-none block text-(--stone) opacity-20 [&_*]:[vector-effect:non-scaling-stroke]",
         className,
       ]
         .filter(Boolean)
@@ -159,31 +150,46 @@ export function HeaderDoodles({ pathname, className }: { pathname: string; class
     >
       <defs>
         <Symbols prefix={prefix} />
-        <g id={`${prefix}-tile`}>
-          {tile.items.map((p, i) => {
-            const cx = p.x + p.w / 2;
-            const cy = p.y + p.h / 2;
-            const transform = [
-              p.r ? `rotate(${p.r} ${cx} ${cy})` : "",
-              p.flip ? `translate(${2 * cx} 0) scale(-1 1)` : "",
-            ].join(" ");
-            return (
-              <use
-                key={i}
-                href={`#${prefix}-${p.id}`}
-                x={p.x}
-                y={p.y}
-                width={p.w}
-                height={p.h}
-                transform={transform.trim() || undefined}
-              />
-            );
-          })}
-        </g>
       </defs>
-      {Array.from({ length: REPEAT }, (_, i) => (
-        <use key={i} href={`#${prefix}-tile`} x={i * tile.width} />
-      ))}
+      {Object.entries(TILES).map(([name, tile]) => {
+        const tileId = `${prefix}-${name}-tile`;
+        return (
+          <g
+            key={name}
+            data-header-theme={name}
+            className={`motion-safe:transition-opacity motion-safe:duration-150 ${theme === name ? "opacity-100 motion-safe:delay-150" : "opacity-0"}`}
+          >
+            <defs>
+              <g id={tileId}>
+                {tile.items.map((p, i) => {
+                  const cx = p.x + p.w / 2;
+                  const cy = p.y + p.h / 2;
+                  const width = p.w * MOTIF_SCALE;
+                  const height = p.h * MOTIF_SCALE;
+                  const transform = [
+                    p.r ? `rotate(${p.r} ${cx} ${cy})` : "",
+                    p.flip ? `translate(${2 * cx} 0) scale(-1 1)` : "",
+                  ].join(" ");
+                  return (
+                    <use
+                      key={i}
+                      href={`#${prefix}-${p.id}`}
+                      x={cx - width / 2}
+                      y={cy - height / 2}
+                      width={width}
+                      height={height}
+                      transform={transform.trim() || undefined}
+                    />
+                  );
+                })}
+              </g>
+            </defs>
+            {Array.from({ length: REPEAT }, (_, i) => (
+              <use key={i} href={`#${tileId}`} x={i * tile.width} />
+            ))}
+          </g>
+        );
+      })}
     </svg>
   );
 }

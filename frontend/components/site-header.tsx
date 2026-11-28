@@ -22,7 +22,7 @@ import { useSession } from "@/lib/sawa/hooks";
 
 // The pill nav buttons from the original design (two-tone fill, slight tilt on hover) – keep this styling.
 const pillClass =
-  "rounded-full border-2 px-4 text-(--ink-soft) aria-[current=page]:bg-[linear-gradient(90deg,var(--brand-tint)_50%,var(--brand-tint-deep)_50%)] aria-[current=page]:text-(--brand-ink) hover:bg-[linear-gradient(90deg,var(--brand-tint)_50%,var(--brand-tint-deep)_50%)] hover:text-(--brand-ink) hover:border-[#7b8881] motion-safe:duration-200 motion-safe:hover:-rotate-3";
+  "rounded-full border-2 px-[1.125rem] text-[0.9375rem] text-(--ink-soft) aria-[current=page]:bg-[linear-gradient(90deg,var(--brand-tint)_50%,var(--brand-tint-deep)_50%)] aria-[current=page]:text-(--brand-ink) hover:bg-[linear-gradient(90deg,var(--brand-tint)_50%,var(--brand-tint-deep)_50%)] hover:text-(--brand-ink) hover:border-[#7b8881] motion-safe:duration-200 motion-safe:hover:-rotate-3";
 
 export function SiteHeader() {
   const pathname = usePathname();
@@ -59,7 +59,7 @@ export function SiteHeader() {
               key={item.href}
               href={item.href}
               aria-current={pathname === item.href ? "page" : undefined}
-              className={cn(buttonVariants({ variant: "ghost" }), pillClass)}
+              className={cn(buttonVariants({ variant: "ghost", size: "lg" }), pillClass)}
             >
               {item.label}
             </Link>
@@ -81,7 +81,7 @@ export function SiteHeader() {
                   "hover:bg-(--brand-tint) data-popup-open:bg-(--brand-tint) data-current:bg-(--brand-tint)",
                 )}
               >
-                {facility && <ClinicPhoto id={facility.id} name={clinicName} size={32} />}
+                {facility && <ClinicPhoto id={facility.id} name={clinicName} size={36} />}
                 <span className="sr-only">{clinicName}, account menu</span>
                 <CaretDown weight="bold" aria-hidden="true" className="size-4 motion-safe:transition-transform group-data-popup-open:rotate-180" />
               </DropdownMenuTrigger>
@@ -105,7 +105,7 @@ export function SiteHeader() {
               </DropdownMenuContent>
             </DropdownMenu>
           ) : (
-            <AuthLinks />
+            <AuthLinks className="[&>*]:h-9 [&>*]:px-3 [&>*]:text-[0.9375rem]" />
           )}
         </div>
       </div>

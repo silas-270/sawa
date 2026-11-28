@@ -29,4 +29,6 @@ export const stockCardSchema = z.object({
 export type StockCardTranscription = z.infer<typeof stockCardSchema>;
 
 export const stockCardImageTypes = ["image/jpeg", "image/png", "image/webp"] as const;
+export const stockCardPdfType = "application/pdf";
+export const stockCardFileTypes = [...stockCardImageTypes, stockCardPdfType] as const;
 export const maxStockCardBytes = 10 * 1024 * 1024;
