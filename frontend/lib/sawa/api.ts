@@ -2,11 +2,11 @@
 // Thin typed wrapper around supabase-js; hides table names / RPCs.
 //
 //   import { createClient } from '@supabase/supabase-js'
-//   import { createSawaApi } from '../backend/api'
+//   import { createSawaApi } from '@/lib/sawa/api'
 //   const api = createSawaApi(createClient<Database>(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY))
 
 import type { SupabaseClient } from '@supabase/supabase-js'
-import type { Database, Enums, Tables, TablesInsert, TablesUpdate } from './supabase/database.types'
+import type { Database, Enums, Tables, TablesInsert, TablesUpdate } from './database.types'
 
 // ─── Types ──────────────────────────────────────────────────────────────
 export type Facility = Tables<'facilities'>

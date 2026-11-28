@@ -15,32 +15,34 @@ Hackathon-MVP: Medizinische Einrichtungen bieten **überschüssige Medikamente**
 
 ```
 frontend/                # Next.js + shadcn (eigene Regeln: frontend/AGENTS.md)
+  lib/sawa/
+    api.ts               # typisierter API-Wrapper (createSawaApi) ← Frontend nutzt NUR das
+    database.types.ts    # generierte TS-Typen (beim Schema-Update hierhin neu generieren)
 backend/
-  api.ts                 # typisierter API-Wrapper (createSawaApi) ← Frontend nutzt NUR das
   supabase/
-    migrations/          # Schema-Historie (alle bereits auf dem Projekt angewendet)
+    migrations/          # Schema-Historie (alle bereits auf dem Projekt angewendet) – Quelle der Wahrheit
     seed.sql             # Demo-Daten inkl. Demo-Logins (wiederholbar)
-    database.types.ts    # generierte TS-Typen
 ```
 
 ## Backend: Supabase
 
-Kein eigener Server: Postgres + Auth + RLS. Das Frontend spricht nur über `backend/api.ts` – keine Tabellen-/RPC-Namen im Frontend-Code.
+Kein eigener Server: Postgres + Auth + RLS. Das Frontend spricht nur über `@/lib/sawa/api` – keine Tabellen-/RPC-Namen in Komponenten.
 
 ```ts
-import { createClient } from '@supabase/supabase-js'
-import type { Database } from '../backend/supabase/database.types'
-import { createSawaApi } from '../backend/api'
+// Browser (Client Components)
+import { createBrowserClient } from '@supabase/ssr'
+import type { Database } from '@/lib/sawa/database.types'
+import { createSawaApi } from '@/lib/sawa/api'
 
-const api = createSawaApi(createClient<Database>(
+const api = createSawaApi(createBrowserClient<Database>(
   'https://cbmnsqqrstbrhwibintl.supabase.co',
   'sb_publishable_HQ8IBGrc9AW0QKCdIpBPYw_CvXZ9DrZ',   // publishable key, darf ins Frontend
 ))
 ```
 
-Hinweise fürs Frontend: `@supabase/supabase-js` muss im Frontend installiert sein. Der Import aus `../backend` liegt außerhalb des Next-Projekts und braucht evtl. Next-/tsconfig-Setup (oder `api.ts` + Types nach `frontend/lib/` kopieren/symlinken).
+`createSawaApi` nimmt jeden Supabase-Client: in Server Components / Route Handlers einen `createServerClient` aus `@supabase/ssr` (Cookie-basierte Session) übergeben. `@supabase/supabase-js` und `@supabase/ssr` sind im Frontend installiert.
 
-### API (`backend/api.ts`)
+### API (`frontend/lib/sawa/api.ts`)
 
 | Bereich | Funktionen |
 |---|---|
@@ -137,5 +139,5 @@ Dazu 6 Produkte, 7 Offers, 6 Demands. `external_ids.eml`-Werte (`DEMO-…`) sind
 1. Neue Datei in `backend/supabase/migrations/` (`YYYYMMDDHHMMSS_name.sql`)
 2. Anwenden (Claude via Supabase MCP `apply_migration`)
 3. Security Advisor prüfen (neue Tabellen brauchen RLS + Policies)
-4. `database.types.ts` neu generieren, `api.ts` anpassen
+4. `frontend/lib/sawa/database.types.ts` neu generieren, `frontend/lib/sawa/api.ts` anpassen
 5. Diese Datei aktualisieren
