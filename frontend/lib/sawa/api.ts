@@ -224,8 +224,14 @@ export function createSawaApi(supabase: SupabaseClient<Database>) {
     async getMyFacility(): Promise<MyFacility> {
       const id = await myId()
       const row = unwrap(
-        await supabase.from('facilities').select('*, contact:facility_contacts(contact_mail)').eq('id', id).single(),
-      ) as unknown as Facility & { contact: { contact_mail: string | null } | null }
+        await supabase.from('facilities').select('*, contact:facility_contacts(contact_mail)').eq('id', id).maybeSingle(),
+      ) as unknown as (Facility & { contact: { contact_mail: string | null } | null }) | null
+      if (!row) {
+        // Session of a deleted account (e.g. demo accounts after load_demo_state()): the token is
+        // still valid for up to an hour, but the facility is gone → log out locally, show "Log in".
+        await supabase.auth.signOut({ scope: 'local' })
+        throw new Error('This account no longer exists. Please log in again.')
+      }
       const { contact, ...facility } = row
       return { ...facility, contact_mail: contact?.contact_mail ?? null }
     },

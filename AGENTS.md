@@ -187,11 +187,11 @@ proposed ──accept──▶ accepted ──complete──▶ completed  (Meng
 
 **Laden / Zurücksetzen:** `select public.load_demo_state();` (SQL-Editor / MCP / Service Role; für `anon`/`authenticated` gesperrt). Löscht nur die `@demo.sawa.app`-Accounts (Cascade) und legt sie exakt neu an; `seed.sql` ruft nur diese Funktion auf (Migration `20261128230000_demo_state.sql` = Quelle der Wahrheit). Idempotent, alle Daten relativ zu `now()`/`current_date`. Danach Routen per Edge Function `sync-routes` (`{"all": true}`) – gecachte Routen zwischen Demo-Kliniken bleiben ohnehin erhalten.
 
-8 fiktive Einrichtungen in **Luanda**, Passwort überall `sawa-demo-1234`. Feste IDs: Facilities `d0000000-0000-4000-8000-00000000000N`, Offers `d1…`, Demands `d2…` (Matches zufällig → Nachrichten erscheinen nach jedem Reset wieder als neu).
+8 fiktive Einrichtungen in **Luanda**. Haupt-Login **`demo@sawa.com` / `demo`** (Talatona), alle anderen `…@demo.sawa.app` / `sawa-demo-1234`. Feste IDs: Facilities `d0000000-0000-4000-8000-00000000000N`, Offers `d1…`, Demands `d2…` (Matches zufällig → Nachrichten erscheinen nach jedem Reset wieder als neu).
 
 | Login | Einrichtung | Zeigt |
 |---|---|---|
-| `talatona@demo.sawa.app` | Talatona Health Post (public) | **Haupt-Account:** Need Amoxicillin (high, 3 konkurrierende Angebote, noch kein Kontakt → Live-Story) · eingehende Anfrage (Kilamba, Paracetamol) · ausgehende Anfrage (ORS/Zinc bei Cazenga) · *Received* offen (AL von Viana) · eigene Zusage an Cacuaco (Ceftriaxon, läuft bald ab, voll reserviert) · History: 2× übergeben, 1× geschlossen |
+| `demo@sawa.com` (Passwort `demo`) | Talatona Health Post (public) | **Haupt-Account:** Need Amoxicillin (high, 3 konkurrierende Angebote, noch kein Kontakt → Live-Story) · eingehende Anfrage (Kilamba, Paracetamol) · ausgehende Anfrage (ORS/Zinc bei Cazenga) · *Received* offen (AL von Viana) · eigene Zusage an Cacuaco (Ceftriaxon, läuft bald ab, voll reserviert) · History: 2× übergeben, 1× geschlossen |
 | `saolucas@demo.sawa.app` | São Lucas Mission Hospital (private_non_profit) | Spender Amoxicillin 1200 (Live-Story) · eingehende Anfrage Viana (Paracetamol) · eigene Anfrage Insulin bei Cazenga · Sirup teilweise abgegeben |
 | `cazenga@demo.sawa.app` | Cazenga Community Clinic (ngo) | eingehende Anfragen (Talatona ORS, São Lucas Insulin) · konkurriert mit Talatona um Amoxicillin |
 | `viana@demo.sawa.app` | Viana Health Centre (public) | zwei Zusagen als Spender (AL an Talatona, Metformin an Benfica) · wartet auf São Lucas |
