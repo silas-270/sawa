@@ -44,8 +44,12 @@ export function SiteHeader() {
 
   const nav = [
     { href: "/browse", label: "Browse", badge: 0 },
-    { href: "/inventory", label: "Inventory", badge: 0 },
-    ...(signedIn ? [{ href: "/listings", label: "Listings", badge: actionCount }] : []),
+    ...(signedIn
+      ? [
+          { href: "/listings", label: "Listings", badge: actionCount },
+          { href: "/inventory", label: "Inventory", badge: 0 },
+        ]
+      : []),
   ];
 
   async function signOut() {

@@ -2,6 +2,7 @@ import OpenAI from "openai";
 import { zodTextFormat } from "openai/helpers/zod";
 import { Agent, fetch } from "undici";
 import { maxStockCardBytes, stockCardImageTypes, stockCardSchema } from "@/lib/stock-card";
+import { createSawaServerClient } from "@/lib/sawa/server";
 
 // Use a dedicated HTTP/1.1 transport to avoid stale HTTP/2 sessions in dev.
 const dispatcher = new Agent({ allowH2: false });
@@ -36,6 +37,13 @@ function detectImageType(bytes: Buffer) {
 }
 
 export async function POST(request: Request) {
+  // Paid API: only signed-in clinics may transcribe (session from the Supabase auth cookies).
+  const supabase = await createSawaServerClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) {
+    return Response.json({ error: "Log in to transcribe stock cards." }, { status: 401 });
+  }
+
   const size = Number(request.headers.get("content-length"));
   if (size > maxStockCardBytes + 4096) {
     return Response.json({ error: "Choose an image smaller than 10 MB." }, { status: 413 });
