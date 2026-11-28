@@ -8,6 +8,8 @@ import { primary } from "@/components/listing-ui";
 import { isClinicLocation, type ClinicLocation } from "@/lib/clinic-location";
 import { createSawaApi } from "@/lib/sawa/api";
 import { getSawaBrowserClient } from "@/lib/sawa/browser";
+import { LOGIN_HREF } from "@/lib/sawa/client";
+import { AFTER_LOGIN } from "@/lib/sawa/redirect";
 
 const fieldClass =
   "h-9 w-full rounded-lg border border-input bg-card px-3 outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50";
@@ -52,10 +54,11 @@ export function ClinicSignupForm() {
         `${window.location.origin}/sign-up/confirm`,
       );
       if (result.session) {
-        // Start a fresh request with the session cookies set by signup.
-        // eslint-disable-next-line @next/next/no-location-assign-relative-destination
-        window.location.assign("/");
+        // Email confirmation is off on the project → signed in right away. Start a fresh request
+        // with the session cookies set by signup and continue to the clinic's listings.
+        window.location.assign(AFTER_LOGIN);
       } else {
+        // Email confirmation on → the link leads to /sign-up/confirm, which signs in.
         setConfirmationEmail(email);
       }
     } catch (cause) {
@@ -111,6 +114,10 @@ export function ClinicSignupForm() {
         <Button className={`h-10 justify-self-start ${primary}`} disabled={pending} type="submit">
           {pending ? "Registering…" : "Register clinic"}
         </Button>
+        <p className="border-t pt-4 text-sm text-muted-foreground">
+          Already registered?{" "}
+          <Link className="font-medium text-(--brand) underline underline-offset-2 hover:text-(--brand-ink)" href={LOGIN_HREF}>Log in</Link>
+        </p>
       </form>
     </main>
   );

@@ -243,6 +243,16 @@ export function createSawaApi(supabase: SupabaseClient<Database>) {
       return data
     },
 
+    /**
+     * Sends a password-reset mail. The link leads to `redirectTo?code=…` (PKCE) – open it in the
+     * same browser; the route exchanges the code for a session, then set the new password with
+     * updateCredentials({ password }).
+     */
+    async sendPasswordReset(email: string, redirectTo: string) {
+      const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo })
+      if (error) throw error
+    },
+
     /** Deletes the account incl. facility, offers and demands. */
     async deleteAccount() {
       unwrap(await supabase.rpc('delete_my_account'))

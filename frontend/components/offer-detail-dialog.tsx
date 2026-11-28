@@ -62,7 +62,7 @@ function OfferDetail({ item, signedIn, onRequested }: { item: BrowseItem; signed
       {!signedIn ? (
         <div className="grid gap-2 border-t pt-4 text-sm">
           <p>Log in or register your clinic to reach out.</p>
-          <AuthLinks />
+          <AuthLinks next="/browse" />
         </div>
       ) : contacting ? (
         <div className="border-t pt-4">

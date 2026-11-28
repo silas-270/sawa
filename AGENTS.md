@@ -20,10 +20,11 @@ Hackathon-MVP: Medizinische Einrichtungen bieten **überschüssige Medikamente**
 | `/listings` | *+ New listing* (Dialog, Produkt-Autovervollständigung aus dem WHO-Katalog) · *My needs* / *My surplus* als Karten (je 5 + „Show more“, Sortierung pro Abschnitt) · *History* (geschlossene Listings, aufklappbar) – Details s. „Listings“ unten | 🔒 |
 | `/inventory` | **Stock-Card-Scan** (`components/inventory-page.tsx`): Foto einer MSF-Fiche de Stock hochladen → Route `app/api/stock-cards/transcribe` (OpenAI Responses API, Schema in `lib/stock-card.ts`, braucht `OPENAI_API_KEY`) → Tabelle mit Bewegungen + Prüfhinweisen. Route prüft die Session (401 ohne Login). Noch nicht mit Listings verknüpft | 🔒 |
 | `/account` | Klinikdaten + Standort (Karten-Pin im Modal, `components/location-field.tsx`) · Login ändern · Account löschen | 🔒 |
-| `/sign-up` (+ `/sign-up/map` im iframe, `/sign-up/confirm` für den Mail-Link) | Registrierung; Standort per Karten-Pin im Modal (`LocationField` → iframe `/sign-up/map?lat=&lng=`, OpenStreetMap/Leaflet, optional Google Maps) – keine Koordinaten-Eingabe | – |
-| Login | **noch keine Seite** – „Log in“ ist deaktiviert (`LOGIN_HREF = null` in `lib/sawa/client.ts`) | – |
+| `/sign-up` (+ `/sign-up/map` im iframe, `/sign-up/confirm` für den Mail-Link) | Registrierung; Standort per Karten-Pin im Modal (`LocationField` → iframe `/sign-up/map?lat=&lng=`, OpenStreetMap/Leaflet, optional Google Maps) – keine Koordinaten-Eingabe. E-Mail-Bestätigung ist im Projekt **aus** (`mailer_autoconfirm`) → direkt eingeloggt, weiter zu `/listings`; wäre sie an, zeigt die Seite „Check your email“ | – |
+| `/login` | Login (E-Mail + Passwort, `components/auth/login-form.tsx`) · leitet nach `?next=` weiter (nur relative Pfade, `safeNext()` in `lib/sawa/redirect.ts`), sonst `/listings`; eingeloggt → sofort weiter · *Forgot password?* schickt Reset-Mail | – |
+| `/reset-password` (+ `/reset-password/confirm` für den Mail-Link) | Neues Passwort setzen: Confirm-Route tauscht den PKCE-Code gegen eine Session (wie `/sign-up/confirm`), dann `updateCredentials({ password })` → `/listings`. Link muss im selben Browser geöffnet werden | – |
 
-Header: Logo (`components/logo.tsx`) + Pill-Nav (*Browse*, *Listings*, *Inventory*; ohne Zähler) + rechts *Log in*/*Register clinic* bzw. Klinikname-Menü (*Account*, *Log out*). Footer: WHO-eEML-Quellenangabe + Foto-Credits (beides Pflicht). Layout-Logik in `components/app-shell.tsx`. Hinter dem ganzen Header (auch hinter den Pills) liegen blasse Strichzeichnungen je Seite (`components/header-doodles.tsx`: Browse = Mikroskope, Listings = Sprechblasen/Brief, Inventory = Pillen/Flasche/Blister) – eine Farbe (`--stone`), Kachel in CSS-px horizontal wiederholt, Header schneidet Überstand ab.
+Header: Logo (`components/logo.tsx`) + Pill-Nav (*Browse*, *Listings*, *Inventory*; ohne Zähler) + rechts *Log in*/*Register clinic* bzw. Klinikname-Menü (*Account*, *Log out* → `/browse`). Footer: WHO-eEML-Quellenangabe + Foto-Credits (beides Pflicht). Layout-Logik in `components/app-shell.tsx`. Hinter dem ganzen Header (auch hinter den Pills) liegen blasse Strichzeichnungen je Seite (`components/header-doodles.tsx`: Browse = Mikroskope, Listings = Sprechblasen/Brief, Inventory = Pillen/Flasche/Blister) – eine Farbe (`--stone`), Kachel in CSS-px horizontal wiederholt, Header schneidet Überstand ab.
 
 **Kontakt-Flow:** Nur die **erste** Kontaktaufnahme hat ein Textfeld (`matches.message`). Danach läuft alles per Mail (`mailto:`-Button). Die Kontakt-Mail liegt in `facility_contacts` und ist per RLS nur sichtbar für: die Klinik, die mich kontaktiert hat, und Partner nach *Accept*.
 
@@ -31,9 +32,11 @@ Header: Logo (`components/logo.tsx`) + Pill-Nav (*Browse*, *Listings*, *Inventor
 
 ```
 frontend/                # Next.js 16 + shadcn (base-ui) – eigene Regeln: frontend/AGENTS.md
-  app/                   # page.tsx (/), browse/, listings/, account/ – dünne Server-Pages
+  app/                   # page.tsx (/), browse/, listings/, account/, login/, reset-password/ – dünne Server-Pages
   components/
-    app-shell.tsx, site-header.tsx, site-footer.tsx, auth-links.tsx, require-login.tsx
+    app-shell.tsx, site-header.tsx, site-footer.tsx, auth-links.tsx (Log in/Register, `next`-Prop)
+    require-login.tsx    # geschützte Seiten: ausgeloggt → „Log in“ mit ?next=<aktuelle Seite>
+    auth/                # login-form.tsx (inkl. Forgot password), reset-password-form.tsx
     states.tsx           # Skeleton, Spinner, EmptyState, ErrorState – für alle Lade-/Leer-/Fehlerzustände nutzen
     clinic-profile.tsx   # Klinik-Steckbrief: <ClinicName facility={…}/> → Modal. Kliniknamen immer damit anzeigen (nie in button/a/label)
     offer-detail-dialog.tsx, reach-out-form.tsx, product-combobox.tsx, clinic-signup-form.tsx
@@ -48,6 +51,7 @@ frontend/                # Next.js 16 + shadcn (base-ui) – eigene Regeln: fron
     config.ts            # Supabase-URL + Publishable Key (Env-Vars NEXT_PUBLIC_SUPABASE_* mit Projekt-Defaults)
     browser.ts / server.ts # Browser- bzw. Server-Client (@supabase/ssr, Cookies)
     client.ts            # DER Browser-Client + `api` + Auth-Routen (SIGN_UP_HREF, LOGIN_HREF)
+    redirect.ts          # safeNext(), loginHref(next), AFTER_LOGIN (= /listings) – ohne "use client", auch in Routes
     hooks.ts             # useSession, useLoader, useDebounced, notifyDataChanged/useDataVersion
     format.ts            # Mengen, Ablaufdatum, km, Labels, Match-Begründungen
     seen.ts              # Gelesen-Status je Listing (localStorage) → orange Kreise
@@ -99,13 +103,13 @@ Daten werden **client-seitig** geladen (Pages sind dünne Server-Components, die
 | Bereich | Funktionen |
 |---|---|
 | Session | `getSession()`, `onAuthChange(cb)` → unsubscribe, `onDataChange(cb)` → unsubscribe (Realtime-Signal) |
-| Account | `signUp(email, pw, facility)`, `signIn`, `signOut`, `getMyFacility`, `updateMyFacility`, `updateCredentials`, `deleteAccount` |
+| Account | `signUp(email, pw, facility, emailRedirectTo?)`, `signIn`, `signOut`, `sendPasswordReset(email, redirectTo)`, `getMyFacility`, `updateMyFacility`, `updateCredentials({ email?, password? })` (auch für das neue Passwort nach Reset), `deleteAccount` |
 | Katalog | `listProducts(query?, limit=20)`, `createProduct` |
 | Offers | `createOffer`, `updateOffer`, `closeOffer`, `deleteOffer`, `myOffers` |
 | Demands | `createDemand`, `updateDemand`, `closeDemand`, `deleteDemand`, `myDemands` |
 | Feed | `getFeed(n)` → `FeedItem[]`: `direction`, `score`, `factors`, `distance_km`, `offer`, `demand`, `product`, `partner`, `match` |
 | Steckbrief | `getClinicProfile(facilityId)` (eingeloggt) → Klinik, `distance_km`, aktive Offers/Demands; `contact_mail` nur falls sichtbar |
-| Browse (**öffentlich**) | `browseOffers({ query, unit, expiresAfter, maxKm, sort, limit, offset })` → `{ items, total }` (RPC `browse_offers`: nur öffentliche Felder, ohne Kontakt-Mail/Koordinaten; eingeloggt ohne eigene Angebote + mit `distance_km`) |
+| Browse (**öffentlich**) | `browseOffers({ query, unit, expiresAfter, maxKm, sort, limit, offset })` → `{ items, total }` (RPC `browse_offers`: nur öffentliche Felder, ohne Kontakt-Mail/Koordinaten; eingeloggt ohne eigene Angebote + mit `distance_km`; `quantity` = verfügbare, nicht reservierte Menge) |
 | Matches | `requestOffer(offerId, qty?, message?)` (legt Demand bei Bedarf selbst an), `proposeMatch(offerId, demandId, qty?, message?)`, `acceptMatch`, `rejectMatch`, `cancelMatch`, `completeMatch`, `myMatches(status?)` (Partner inkl. `contact_mail`, falls sichtbar) |
 | Listings | `myListings()` → Offers/Demands, je mit `contacts: ListingContact[]` (Matches + laufende Kontakte zusammengeführt, `state`: `incoming` \| `accepted` \| `outgoing` \| `possible`, sortiert) · `getInbox()` → `{ received, sent, active, history, actionCount }` |
 
@@ -163,7 +167,8 @@ proposed ──accept──▶ accepted ──complete──▶ completed  (Meng
 - **Vorschlagen:** beide Seiten (`propose_match`), Menge default `min(offer, demand)`. Pro Paar nur ein offener Match.
 - **Annehmen/Ablehnen:** nur die Gegenseite. **Abbrechen:** beide, bis `completed`. **Abschließen:** nur der Empfänger (Demand-Besitzer) bestätigt den Erhalt.
 - Alle Übergänge laufen über `transition_match` (eine Regeltabelle im Code → dort erweitern). Direkte Updates auf `matches` sind per RLS gesperrt; sehen können einen Match nur die zwei beteiligten Einrichtungen.
-- Noch nicht drin: Menge beim Annehmen reservieren, offene Matches beim Schließen eines Listings automatisch abbrechen.
+- **Reservierung:** `accepted`-Matches reservieren ihre Menge. `offer_available(id)` = Menge − Summe der akzeptierten Matches, `demand_open(id)` analog für den Bedarf. *Accept* schlägt fehl, wenn das Offer oder der offene Bedarf nicht mehr reicht (Offer + Demand werden dabei gesperrt, `for update`). Neue Anfragen sind auf die verfügbare Menge begrenzt. `browse_offers` zeigt die verfügbare Menge und blendet komplett reservierte Angebote aus.
+- **Listing schließen** (`status → closed`, auch automatisch bei Menge 0 nach *Received*): Trigger `cancel_matches_on_close` bricht alle `proposed`/`accepted`-Matches dazu ab.
 
 ## Berechtigungen (RLS)
 
@@ -187,7 +192,7 @@ proposed ──accept──▶ accepted ──complete──▶ completed  (Meng
 
 ## Offen / Ideen
 
-- **Produktdaten (Importer steht, noch NICHT importiert):** `node backend/scripts/import-products.ts eeml` (Dry-Run, schreibt Preview-JSON) bzw. `… --apply` (braucht `SUPABASE_URL` + `SUPABASE_SERVICE_ROLE_KEY`, upsert per RPC `import_products`, Key = `external_ids.eml`).
+- **Produktdaten (importiert: 1371 Produkte aus dem eEML).** Neu importieren / aktualisieren: `node backend/scripts/import-products.ts eeml` (Dry-Run, schreibt Preview-JSON) bzw. `… --apply` (braucht `SUPABASE_URL` + `SUPABASE_SERVICE_ROLE_KEY`, upsert per RPC `import_products`, Key = `external_ids.eml`).
   - Quelle WHO eEML (list.essentialmeds.org): keine API, aber die Startseite rendert die komplette Liste als HTML → Parser in `backend/scripts/sources/eeml.ts`. Ergebnis: ~1370 Produkte (Medikament × Darreichungsform × Stärke) aus ~490 Medikamenten, inkl. Route, Stärke, EML-Abschnitt, Indikationen in `attributes`.
   - Lizenz CC BY 3.0 IGO: **Quellenangabe in der App nötig** („WHO Electronic Essential Medicines List (eEML), World Health Organization“), kein Eindruck einer WHO-Empfehlung, keine Werbung.
   - `base_unit` ist heuristisch (~11 % landen auf `unit`) → bei Bedarf Regeln in `baseUnit()` schärfen.

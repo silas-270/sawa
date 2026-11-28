@@ -116,15 +116,9 @@ export function Landing() {
               >
                 Register your clinic
               </Link>
-              {LOGIN_HREF ? (
-                <Link href={LOGIN_HREF} className="text-lg underline decoration-[var(--amber)] decoration-2 underline-offset-[6px] hover:decoration-4">
-                  Log in
-                </Link>
-              ) : (
-                <Link href="/browse" className="text-lg underline decoration-[var(--amber)] decoration-2 underline-offset-[6px] hover:decoration-4">
-                  See what’s on offer
-                </Link>
-              )}
+              <Link href={LOGIN_HREF} className="text-lg underline decoration-[var(--amber)] decoration-2 underline-offset-[6px] hover:decoration-4">
+                Log in
+              </Link>
             </div>
           </div>
 
@@ -383,15 +377,9 @@ export function Landing() {
               >
                 Register your clinic
               </Link>
-              {LOGIN_HREF ? (
-                <Link href={LOGIN_HREF} className="text-lg underline decoration-[var(--amber)] decoration-2 underline-offset-[6px] hover:decoration-4">
-                  Already registered? Log in
-                </Link>
-              ) : (
-                <Link href="/browse" className="text-lg underline decoration-[var(--amber)] decoration-2 underline-offset-[6px] hover:decoration-4">
-                  Browse first
-                </Link>
-              )}
+              <Link href={LOGIN_HREF} className="text-lg underline decoration-[var(--amber)] decoration-2 underline-offset-[6px] hover:decoration-4">
+                Already registered? Log in
+              </Link>
             </div>
           </div>
         </div>

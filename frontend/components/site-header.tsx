@@ -41,9 +41,13 @@ export function SiteHeader() {
       : []),
   ];
 
+  // Leave protected pages behind; replace() so "back" doesn't return to them.
   async function signOut() {
-    await api.signOut();
-    router.push("/");
+    try {
+      await api.signOut();
+    } finally {
+      router.replace("/browse");
+    }
   }
 
   return (
@@ -105,7 +109,7 @@ export function SiteHeader() {
               </DropdownMenuContent>
             </DropdownMenu>
           ) : (
-            <AuthLinks />
+            <AuthLinks next={pathname} />
           )}
         </div>
       </div>
