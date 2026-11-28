@@ -340,6 +340,39 @@ export type Database = {
         }
         Relationships: []
       }
+      stock_card_scans: {
+        Row: {
+          id: string
+          facility_id: string
+          scanned_at: string
+          source: string
+          transcription: Json
+          adjustments: Json
+        }
+        Insert: {
+          id?: string
+          facility_id?: string
+          scanned_at?: string
+          source: string
+          transcription: Json
+          adjustments?: Json
+        }
+        Update: {
+          id?: string
+          facility_id?: string
+          scanned_at?: string
+          source?: string
+          transcription?: Json
+          adjustments?: Json
+        }
+        Relationships: [{
+          foreignKeyName: "stock_card_scans_facility_id_fkey"
+          columns: ["facility_id"]
+          isOneToOne: false
+          referencedRelation: "facilities"
+          referencedColumns: ["id"]
+        }]
+      }
     }
     Views: {
       [_ in never]: never

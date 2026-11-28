@@ -9,7 +9,8 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { primary } from "@/components/listing-ui";
 import { maxStockCardBytes, stockCardFileTypes, stockCardPdfType, stockCardSchema, type StockCardTranscription } from "@/lib/stock-card";
-import { editStockCardQuantity, reconcileStockCard, type BalancedStockCard, type StockAdjustment } from "@/lib/stock-card-balance";
+import { editStockCardQuantity, type BalancedStockCard, type StockAdjustment } from "@/lib/stock-card-balance";
+import { z } from "zod";
 
 const cell = "border border-border px-2 py-2 align-top";
 const editableCell = "border border-border align-top";
@@ -243,7 +244,7 @@ type ScanStatus =
 
 type DocumentInput = { name: string; source: "upload" | "camera"; files: File[]; scannedAt?: number };
 type ScanDocument = {
-  id: number;
+  id: string;
   name: string;
   source: DocumentInput["source"];
   scannedAt: number;
@@ -251,6 +252,13 @@ type ScanDocument = {
 };
 type Scan = ScanDocument & ScanStatus;
 const transcriptionError = "The card couldn't be transcribed. Try again.";
+const savedScanSchema = z.object({
+  id: z.string().uuid(),
+  scanned_at: z.string(),
+  source: z.enum(["upload", "camera"]),
+  transcription: stockCardSchema,
+  adjustments: z.record(z.string(), z.record(z.enum(["quantityIn", "quantityOut", "stock"]), z.enum(["scan", "edit"]))),
+});
 
 export function InventoryPage() {
   const input = useRef<HTMLInputElement>(null);
@@ -260,9 +268,37 @@ export function InventoryPage() {
   const queue = useRef<ScanDocument[]>([]);
   const processing = useRef<AbortController | null>(null);
   const previewUrls = useRef(new Set<string>());
+  const editSaves = useRef(new Map<string, Promise<void>>());
+  const latestEdits = useRef(new Map<string, BalancedStockCard>());
   const [scans, setScans] = useState<Scan[]>([]);
   const [cameraOpen, setCameraOpen] = useState(false);
   const [error, setError] = useState("");
+
+  useEffect(() => {
+    let active = true;
+    fetch("/api/stock-cards", { cache: "no-store" })
+      .then(async (response) => {
+        if (!response.ok) throw new Error("Could not load saved stock cards.");
+        return savedScanSchema.array().parse(await response.json());
+      })
+      .then((saved) => {
+        if (!active) return;
+        setScans((current) => {
+          const existing = new Set(current.map((scan) => scan.id));
+          return [...current, ...saved.filter((scan) => !existing.has(scan.id)).map((scan): Scan => ({
+            id: scan.id,
+            name: scan.transcription.code || scan.transcription.description || "Stock card",
+            source: scan.source,
+            scannedAt: new Date(scan.scanned_at).getTime(),
+            pages: [],
+            status: "complete",
+            transcription: { card: scan.transcription, adjustments: scan.adjustments },
+          }))];
+        });
+      })
+      .catch(() => { if (active) setError("Could not load saved stock cards."); });
+    return () => { active = false; };
+  }, []);
 
   useEffect(() => {
     const urls = previewUrls.current;
@@ -276,7 +312,7 @@ export function InventoryPage() {
     };
   }, []);
 
-  function updateScan(id: number, status: ScanStatus) {
+  function updateScan(id: string, status: ScanStatus) {
     setScans((current) => current.map((scan) => scan.id === id ? {
       id: scan.id, name: scan.name, source: scan.source, scannedAt: scan.scannedAt, pages: scan.pages, ...status,
     } : scan));
@@ -295,6 +331,8 @@ export function InventoryPage() {
 
         try {
           const form = new FormData();
+          form.append("scanId", scan.id);
+          form.append("scannedAt", new Date(scan.scannedAt).toISOString());
           let size = 0;
           for (const { file } of scan.pages) {
             const content = file.type === stockCardPdfType ? file : await prepareImage(file).catch(() => file);
@@ -307,35 +345,58 @@ export function InventoryPage() {
             updateScan(scan.id, { status: "failed", error: "This document is larger than 10 MB. Try smaller page images." });
             continue;
           }
-          const response = await fetch("/api/stock-cards/transcribe", {
-            method: "POST",
-            body: form,
-            signal: controller.signal,
-          });
-          const data = await response.json().catch(() => null);
-          if (controller.signal.aborted) break;
+          for (let attempt = 0; attempt < 2 && !controller.signal.aborted; attempt++) {
+            try {
+              const response = await fetch("/api/stock-cards/transcribe", {
+                method: "POST",
+                body: form,
+                signal: controller.signal,
+              });
+              const data = await response.json().catch(() => null);
+              if (controller.signal.aborted) break;
 
-          const result = stockCardSchema.safeParse(data);
-          if (response.ok && result.success) {
-            updateScan(scan.id, { status: "complete", transcription: reconcileStockCard(result.data) });
-          } else {
-            updateScan(scan.id, {
-              status: "failed",
-              error: typeof data?.error === "string" ? data.error : transcriptionError,
-            });
+              const result = z.object({
+                card: stockCardSchema,
+                adjustments: savedScanSchema.shape.adjustments,
+              }).safeParse(data);
+              if (response.ok && result.success) {
+                updateScan(scan.id, { status: "complete", transcription: result.data });
+                break;
+              }
+
+              if (response.ok) console.error("Unexpected stock card response", result.error);
+              if (attempt === 1) {
+                updateScan(scan.id, {
+                  status: "failed",
+                  error: typeof data?.error === "string" ? data.error : transcriptionError,
+                });
+              }
+            } catch (scanError) {
+              if (controller.signal.aborted) break;
+              console.error("Stock card request failed", scanError);
+              if (attempt === 1) {
+                updateScan(scan.id, { status: "failed", error: "Could not send this scan. Check your connection and retry." });
+              }
+            }
           }
-        } catch {
-          if (!controller.signal.aborted) updateScan(scan.id, { status: "failed", error: transcriptionError });
+        } catch (scanError) {
+          if (!controller.signal.aborted) {
+            console.error("Stock card request failed", scanError);
+            updateScan(scan.id, { status: "failed", error: "Could not send this scan. Check your connection and retry." });
+          }
         }
       }
     } finally {
-      if (processing.current === controller) processing.current = null;
+      if (processing.current === controller) {
+        processing.current = null;
+        if (queue.current.length) void processScans();
+      }
     }
   }
 
   function addDocuments(inputs: DocumentInput[]) {
     const documents = inputs.map(({ name, source, files, scannedAt }): ScanDocument => ({
-      id: ++nextScanId.current,
+      id: crypto.randomUUID(),
       name,
       source,
       scannedAt: scannedAt ?? Date.now(),
@@ -376,7 +437,7 @@ export function InventoryPage() {
 
   function submitCameraDocument() {
     if (!cameraPages.current.length) return;
-    const name = `Scan ${nextScanId.current + 1}`;
+    const name = `Scan ${++nextScanId.current}`;
     const files = cameraPages.current.map((image, index) =>
       new File([image], `${name} - Page ${index + 1}.jpg`, { type: "image/jpeg" }),
     );
@@ -389,6 +450,24 @@ export function InventoryPage() {
   function closeCamera() {
     submitCameraDocument();
     setCameraOpen(false);
+  }
+
+  function editScan(scan: Scan, update: (current: BalancedStockCard) => BalancedStockCard) {
+    if (scan.status !== "complete") return;
+    const transcription = update(latestEdits.current.get(scan.id) ?? scan.transcription);
+    latestEdits.current.set(scan.id, transcription);
+    setScans((current) => current.map((item) => item.id === scan.id ? { ...scan, transcription } : item));
+    const previous = editSaves.current.get(scan.id) ?? Promise.resolve();
+    const next = previous.catch(() => {}).then(async () => {
+      const response = await fetch("/api/stock-cards", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: scan.id, transcription }),
+      });
+      if (!response.ok) throw new Error("Could not save stock card edits. Try editing the cell again.");
+    });
+    editSaves.current.set(scan.id, next);
+    void next.catch((saveError) => setError(saveError.message));
   }
 
   const cameraAvailable = typeof navigator !== "undefined" && typeof navigator.mediaDevices?.getUserMedia === "function";
@@ -435,14 +514,12 @@ export function InventoryPage() {
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
 
       <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,12rem),1fr))] gap-4">
-        {scans.toSorted((first, second) => second.scannedAt - first.scannedAt || second.id - first.id).map((scan) => (
+        {scans.toSorted((first, second) => second.scannedAt - first.scannedAt || second.id.localeCompare(first.id)).map((scan) => (
           <ScanCard
             key={scan.id}
             scan={scan}
             onRetry={() => retryScan(scan)}
-            onEdit={(update) => setScans((current) => current.map((item) =>
-              item.id === scan.id && item.status === "complete" ? { ...item, transcription: update(item.transcription) } : item,
-            ))}
+            onEdit={(update) => editScan(scan, update)}
           />
         ))}
       </div>
@@ -473,7 +550,9 @@ function ScanCard({ scan, onRetry, onEdit }: { scan: Scan; onRetry: () => void; 
     <Dialog>
       <DialogTrigger render={<button type="button" className="card-surface grid min-w-0 cursor-pointer overflow-hidden text-left transition-colors hover:border-(--brand)/35 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring" />}>
         <span className="relative block aspect-[4/3] overflow-hidden bg-muted">
-          {firstPage.file.type === stockCardPdfType ? (
+          {!firstPage ? (
+            <span className="flex size-full items-center justify-center text-(--brand)"><PillIcon weight="duotone" aria-hidden="true" className="size-12" /></span>
+          ) : firstPage.file.type === stockCardPdfType ? (
             <StockCardPdfThumbnail file={firstPage.file} />
           ) : (
             <Image src={firstPage.url} alt="" fill sizes="224px" className="object-contain" unoptimized />
@@ -501,8 +580,8 @@ function ScanCard({ scan, onRetry, onEdit }: { scan: Scan; onRetry: () => void; 
           <DialogDescription>{timeLabel}</DialogDescription>
         </DialogHeader>
         <div className="min-h-0 overflow-y-auto">
-          <div className="grid min-w-0 items-start gap-4 md:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
-            <div className="grid min-w-0 gap-4">
+          <div className={`grid min-w-0 items-start gap-4 ${scan.pages.length ? "md:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]" : ""}`}>
+            {scan.pages.length > 0 && <div className="grid min-w-0 gap-4">
               {scan.pages.map(({ file, url }, index) => (
                 <figure key={url} className="min-w-0 overflow-hidden rounded-lg bg-muted">
                   {file.type === stockCardPdfType ? (
@@ -520,7 +599,7 @@ function ScanCard({ scan, onRetry, onEdit }: { scan: Scan; onRetry: () => void; 
                   )}
                 </figure>
               ))}
-            </div>
+            </div>}
             {scan.status === "complete" && <Transcription transcription={scan.transcription} onEdit={onEdit} />}
             {scan.status === "queued" && <p role="status" className="text-sm text-muted-foreground">Waiting to transcribe…</p>}
             {scan.status === "processing" && <p role="status" className="text-sm text-muted-foreground">Reading the stock card…</p>}

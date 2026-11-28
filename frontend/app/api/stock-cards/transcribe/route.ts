@@ -3,6 +3,9 @@ import { zodTextFormat } from "openai/helpers/zod";
 import { Agent, fetch } from "undici";
 import { maxStockCardBytes, stockCardPdfType, stockCardSchema } from "@/lib/stock-card";
 import { createSawaServerClient } from "@/lib/sawa/server";
+import { reconcileStockCard } from "@/lib/stock-card-balance";
+import type { Json } from "@/lib/sawa/database.types";
+import { z } from "zod";
 
 // Consecutive transcriptions can hit a closed pooled socket before the next upload starts.
 const dispatcher = new Agent({ allowH2: false, pipelining: 0 });
@@ -51,6 +54,11 @@ export async function POST(request: Request) {
   }
 
   const form = await request.formData().catch(() => null);
+  const scanId = z.string().uuid().safeParse(form?.get("scanId"));
+  const scannedAt = z.coerce.date().safeParse(form?.get("scannedAt"));
+  if (!scanId.success || !scannedAt.success) {
+    return Response.json({ error: "Invalid scan details." }, { status: 400 });
+  }
   const uploads = form?.getAll("file") ?? [];
   const photos = form?.getAll("page") ?? [];
   const legacyImages = form?.getAll("image") ?? [];
@@ -112,7 +120,20 @@ export async function POST(request: Request) {
       });
       return Response.json({ error: "The card could not be read. Try a clearer photo." }, { status: 422 });
     }
-    return Response.json(response.output_parsed, { headers: { "Cache-Control": "no-store" } });
+    const transcription = reconcileStockCard(response.output_parsed);
+    const { error: saveError } = await supabase.from("stock_card_scans").upsert({
+      id: scanId.data,
+      facility_id: user.id,
+      scanned_at: scannedAt.data.toISOString(),
+      source: photos.length ? "camera" : "upload",
+      transcription: transcription.card as Json,
+      adjustments: transcription.adjustments as Json,
+    });
+    if (saveError) {
+      console.error("Could not save stock card transcription", saveError);
+      return Response.json({ error: "The card was read, but could not be saved. Retry this scan." }, { status: 500 });
+    }
+    return Response.json(transcription, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
     if (error instanceof OpenAI.APIError) {
       const cause = error.cause as { name?: string; code?: string; cause?: { code?: string } } | undefined;
