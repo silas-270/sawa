@@ -51,7 +51,7 @@ export function EmptyState({
     <div
       className={cn(
         "grid justify-items-center gap-2 rounded-xl px-6 text-center",
-        tone === "card" ? "card-surface py-10" : "border border-dashed py-6",
+        tone === "card" ? "card-surface py-10" : "border-2 border-dashed py-6",
         className,
       )}
     >
@@ -69,7 +69,7 @@ export function EmptyState({
 
 export function ErrorState({ message, onRetry, className }: { message: string; onRetry?: () => void; className?: string }) {
   return (
-    <div role="alert" className={cn("flex flex-wrap items-center gap-3 rounded-xl border border-destructive/30 bg-destructive/5 px-4 py-3 text-sm", className)}>
+    <div role="alert" className={cn("flex flex-wrap items-center gap-3 rounded-xl border-2 border-destructive/30 bg-destructive/5 px-4 py-3 text-sm", className)}>
       <Warning weight="duotone" aria-hidden="true" className="size-4 shrink-0 text-destructive" />
       <p className="min-w-0 flex-1">
         <span className="font-medium text-destructive">Couldn&apos;t load this.</span>{" "}

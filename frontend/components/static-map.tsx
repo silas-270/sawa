@@ -31,7 +31,7 @@ export function StaticMap({ location, zoom = 15, className }: { location: Clinic
   const oy = p.y - ty * TILE;
 
   return (
-    <div role="img" aria-label="Map showing the clinic's location" className={cn("relative h-40 overflow-hidden rounded-lg border bg-muted", className)}>
+    <div role="img" aria-label="Map showing the clinic's location" className={cn("relative h-40 overflow-hidden rounded-lg border-2 bg-muted", className)}>
       <div className="absolute top-1/2 left-1/2" aria-hidden="true">
         {ROWS.map((dy) =>
           COLS.map((dx) => {

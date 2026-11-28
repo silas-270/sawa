@@ -358,7 +358,7 @@ function DangerZone({ clinicName }: { clinicName: string }) {
       <Topic icon={<Trash weight="duotone" />} title="Delete account">
         <p className="text-sm text-muted-foreground">Removes your clinic, all listings and all conversations with other clinics. This can’t be undone.</p>
         {confirming ? (
-          <form onSubmit={remove} className="grid gap-3 rounded-lg border border-destructive/30 bg-destructive/5 p-4">
+          <form onSubmit={remove} className="grid gap-3 rounded-lg border-2 border-destructive/30 bg-destructive/5 p-4">
             <Field label={`To confirm, type “${clinicName}”`}>
               <Input value={typed} onChange={(e) => setTyped(e.target.value)} autoFocus autoComplete="off" className={cn(input, "bg-background")} />
             </Field>

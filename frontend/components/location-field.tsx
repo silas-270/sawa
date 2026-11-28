@@ -78,7 +78,7 @@ export function LocationField({
           </Button>
         </div>
       ) : (
-        <div className="grid h-40 place-content-center justify-items-center gap-2 rounded-lg border border-dashed bg-(--paper) text-sm text-muted-foreground">
+        <div className="grid h-40 place-content-center justify-items-center gap-2 rounded-lg border-2 border-dashed bg-(--paper) text-sm text-muted-foreground">
           <span>No location yet{required ? " – required" : ""}</span>
           <Button type="button" variant="outline" onClick={openPicker} className={secondary}>
             <MapPin weight="duotone" aria-hidden="true" /> Set on map
@@ -92,7 +92,7 @@ export function LocationField({
             <DialogTitle>Clinic location</DialogTitle>
             <DialogDescription>Tap the map where your clinic is.</DialogDescription>
           </DialogHeader>
-          <div className="relative h-[60vh] min-h-72 overflow-hidden rounded-lg border">
+          <div className="relative h-[60vh] min-h-72 overflow-hidden rounded-lg border-2">
             {open && (
               <iframe
                 key={src}

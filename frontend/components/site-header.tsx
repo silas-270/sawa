@@ -21,9 +21,15 @@ import { api } from "@/lib/sawa/client";
 import { useDataVersion, useLoader, useSession } from "@/lib/sawa/hooks";
 import { SEEN_EVENT, unreadTotal } from "@/lib/sawa/seen";
 
+const headerArtwork = [
+  { href: "/browse", image: "/header-browse.png" },
+  { href: "/inventory", image: "/header-inventory.png" },
+  { href: "/listings", image: "/header-listings.png" },
+];
+
 // The pill nav buttons from the original design (two-tone fill, slight tilt on hover) – keep this styling.
 const pillClass =
-  "rounded-full px-4 text-(--ink-soft) aria-[current=page]:bg-[linear-gradient(90deg,var(--brand-tint)_50%,var(--brand-tint-deep)_50%)] aria-[current=page]:text-(--brand-ink) hover:bg-[linear-gradient(90deg,var(--brand-tint)_50%,var(--brand-tint-deep)_50%)] hover:text-(--brand-ink) motion-safe:duration-200 motion-safe:hover:[&:not([aria-current=page])]:-rotate-3";
+  "rounded-full border-2 px-4 text-(--ink-soft) aria-[current=page]:bg-[linear-gradient(90deg,var(--brand-tint)_50%,var(--brand-tint-deep)_50%)] aria-[current=page]:text-(--brand-ink) hover:bg-[linear-gradient(90deg,var(--brand-tint)_50%,var(--brand-tint-deep)_50%)] hover:text-(--brand-ink) hover:border-[#7b8881] motion-safe:duration-200 motion-safe:hover:-rotate-3";
 
 export function SiteHeader() {
   const pathname = usePathname();
@@ -58,8 +64,19 @@ export function SiteHeader() {
   }
 
   return (
-    <header className="shrink-0 border-b bg-card">
-      <div className="mx-auto flex max-w-5xl flex-wrap items-center gap-x-8 gap-y-2 px-5 py-3.5 sm:px-8">
+    <header className="relative isolate shrink-0 border-b bg-card">
+      {headerArtwork.map(({ href, image }) => (
+        <span
+          key={href}
+          aria-hidden="true"
+          className={cn(
+            "pointer-events-none absolute inset-0 bg-contain bg-center bg-no-repeat mix-blend-multiply sm:bg-[length:min(100%,72rem)_auto] motion-safe:transition-opacity motion-safe:duration-150 dark:mix-blend-screen dark:invert",
+            pathname === href ? "opacity-100 motion-safe:delay-150" : "opacity-0",
+          )}
+          style={{ backgroundImage: `url(${image})` }}
+        />
+      ))}
+      <div className="relative mx-auto flex max-w-5xl flex-wrap items-center gap-x-8 gap-y-2 px-5 py-3.5 sm:px-8">
         <Link href="/" aria-label="Sawa" className="-ml-1 rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring">
           <SawaLogo />
         </Link>
