@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { ChevronDown, LogOut, UserRound } from "lucide-react";
+import { CaretDown, SignOut, UserCircle } from "@phosphor-icons/react";
 import { buttonVariants } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -12,31 +12,26 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { cn } from "@/lib/utils";
 import { AuthLinks } from "@/components/auth-links";
+import { ClinicPhoto } from "@/components/clinic-photo";
+import { SawaLogo } from "@/components/logo";
 import { Skeleton } from "@/components/states";
+import { cn } from "@/lib/utils";
 import { api } from "@/lib/sawa/client";
 import { useDataVersion, useLoader, useSession } from "@/lib/sawa/hooks";
 import { SEEN_EVENT, unreadTotal } from "@/lib/sawa/seen";
 
-// The pill nav buttons from the original design – keep this styling.
+// The pill nav buttons from the original design (two-tone fill, slight tilt on hover) – keep this styling.
 const pillClass =
-  "rounded-full px-4 text-muted-foreground aria-[current=page]:bg-[linear-gradient(90deg,var(--color-emerald-100)_50%,var(--color-emerald-200)_50%)] aria-[current=page]:text-emerald-950 hover:bg-[linear-gradient(90deg,var(--color-emerald-100)_50%,var(--color-emerald-200)_50%)] hover:text-emerald-950 motion-safe:duration-200 motion-safe:hover:[&:not([aria-current=page])]:-rotate-3";
-
-/** Up to two initials from the clinic name ("São Lucas Mission Hospital" → "SL"). */
-function initials(name: string) {
-  const words = name.split(/\s+/).filter((w) => /^\p{L}/u.test(w));
-  return words.slice(0, 2).map((w) => w[0]).join("").toUpperCase() || "?";
-}
+  "rounded-full px-4 text-(--ink-soft) aria-[current=page]:bg-[linear-gradient(90deg,var(--brand-tint)_50%,#cfe2d5_50%)] aria-[current=page]:text-(--brand-ink) hover:bg-[linear-gradient(90deg,var(--brand-tint)_50%,#cfe2d5_50%)] hover:text-(--brand-ink) motion-safe:duration-200 motion-safe:hover:[&:not([aria-current=page])]:-rotate-3";
 
 export function SiteHeader() {
   const pathname = usePathname();
   const router = useRouter();
   const { signedIn, facility, loading } = useSession();
   const version = useDataVersion();
-  // Badge = sum of the orange "new" circles on Listings (active listings only).
   const listings = useLoader(() => (signedIn ? api.myListings() : Promise.resolve(null)), [signedIn, pathname, version]);
-  const [, setSeenVersion] = useState(0); // re-render when cards are marked read
+  const [, setSeenVersion] = useState(0);
   useEffect(() => {
     const h = () => setSeenVersion((v) => v + 1);
     window.addEventListener(SEEN_EVENT, h);
@@ -44,17 +39,12 @@ export function SiteHeader() {
   }, []);
   const active = listings.data ? [...listings.data.offers, ...listings.data.demands].filter((l) => l.status === "active") : [];
   const actionCount = facility ? unreadTotal(facility.id, active) : 0;
-
   const clinicName = facility?.name ?? "My clinic";
   const onAccount = pathname.startsWith("/account");
 
   const nav = [
     { href: "/browse", label: "Browse", badge: 0 },
-    ...(signedIn
-      ? [
-          { href: "/listings", label: "Listings", badge: actionCount },
-        ]
-      : []),
+    ...(signedIn ? [{ href: "/listings", label: "Listings", badge: actionCount }] : []),
   ];
 
   async function signOut() {
@@ -63,10 +53,10 @@ export function SiteHeader() {
   }
 
   return (
-    <header className="shrink-0 border-b bg-background">
-      <div className="mx-auto flex max-w-5xl flex-wrap items-center gap-x-8 gap-y-2 px-5 py-4 sm:px-8">
-        <Link href="/" className="text-xl font-semibold tracking-tight text-emerald-800">
-          Sawa
+    <header className="shrink-0 border-b bg-card">
+      <div className="mx-auto flex max-w-5xl flex-wrap items-center gap-x-8 gap-y-2 px-5 py-3.5 sm:px-8">
+        <Link href="/" aria-label="Sawa" className="-ml-1 rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring">
+          <SawaLogo />
         </Link>
         <nav aria-label="Main navigation" className="flex flex-wrap gap-1">
           {nav.map((item) => (
@@ -80,13 +70,12 @@ export function SiteHeader() {
               {item.badge > 0 && (
                 <>
                   <span className="sr-only">, {item.badge} new</span>
-                  {/* "Listings · 3" at rest, pill on hover. Both share one grid cell so the width never jumps. */}
                   <span aria-hidden="true" className="grid place-items-center tabular-nums">
-                    <span className="flex gap-1.5 [grid-area:1/1] group-hover/button:invisible">
+                    <span className="flex gap-1.5 tabular-nums [grid-area:1/1] group-hover/button:invisible">
                       <span>·</span>
                       {item.badge}
                     </span>
-                    <span className="invisible rounded-full bg-emerald-800 px-1.5 text-xs text-white [grid-area:1/1] group-hover/button:visible">
+                    <span className="invisible rounded-full bg-(--brand) px-1.5 text-xs text-white tabular-nums [grid-area:1/1] group-hover/button:visible">
                       {item.badge}
                     </span>
                   </span>
@@ -99,8 +88,7 @@ export function SiteHeader() {
         <div className="ml-auto">
           {loading ? (
             <span className="flex items-center gap-2 py-1 pl-1" aria-hidden="true">
-              <Skeleton className="size-8 rounded-full" />
-              <Skeleton className="hidden h-4 w-32 sm:block" />
+              <Skeleton className="size-9 rounded-full" />
             </span>
           ) : signedIn ? (
             <DropdownMenu>
@@ -108,33 +96,30 @@ export function SiteHeader() {
                 title={clinicName}
                 data-current={onAccount || undefined}
                 className={cn(
-                  "group flex items-center gap-1 rounded-full py-1 pr-2 pl-1 text-sm text-muted-foreground outline-none focus-visible:ring-3 focus-visible:ring-ring/50 motion-safe:transition-colors",
-                  "hover:bg-emerald-50 hover:text-emerald-950 data-popup-open:bg-emerald-50 data-popup-open:text-emerald-950",
-                  "data-current:bg-[linear-gradient(90deg,var(--color-emerald-100)_50%,var(--color-emerald-200)_50%)] data-current:text-emerald-950",
+                  "group flex items-center gap-1 rounded-full py-1 pr-2 pl-1 text-sm text-(--ink-soft) outline-none focus-visible:ring-3 focus-visible:ring-ring/50 motion-safe:transition-colors",
+                  "hover:bg-(--brand-tint) data-popup-open:bg-(--brand-tint) data-current:bg-(--brand-tint)",
                 )}
               >
-                <span
-                  aria-hidden="true"
-                  className="grid size-8 shrink-0 place-items-center rounded-full bg-emerald-800 text-xs font-semibold text-white"
-                >
-                  {initials(clinicName)}
-                </span>
+                {facility && <ClinicPhoto id={facility.id} name={clinicName} size={32} />}
                 <span className="sr-only">{clinicName}, account menu</span>
-                <ChevronDown aria-hidden="true" className="size-4 motion-safe:transition-transform group-data-popup-open:rotate-180" />
+                <CaretDown weight="bold" aria-hidden="true" className="size-4 motion-safe:transition-transform group-data-popup-open:rotate-180" />
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="w-64">
-                <div className="px-2 py-1.5">
-                  <p className="truncate text-sm font-medium text-foreground" title={clinicName}>{clinicName}</p>
-                  {facility?.organisation_name && (
-                    <p className="truncate text-xs text-muted-foreground">{facility.organisation_name}</p>
-                  )}
+                <div className="flex items-center gap-2.5 px-2 py-1.5">
+                  {facility && <ClinicPhoto id={facility.id} name={clinicName} size={36} shape="tile" />}
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-medium text-foreground" title={clinicName}>{clinicName}</p>
+                    {facility?.organisation_name && (
+                      <p className="truncate text-xs text-muted-foreground">{facility.organisation_name}</p>
+                    )}
+                  </div>
                 </div>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem onClick={() => router.push("/account")}>
-                  <UserRound aria-hidden="true" /> Account
+                  <UserCircle weight="duotone" aria-hidden="true" /> Account
                 </DropdownMenuItem>
                 <DropdownMenuItem onClick={signOut}>
-                  <LogOut aria-hidden="true" /> Log out
+                  <SignOut weight="duotone" aria-hidden="true" /> Log out
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>

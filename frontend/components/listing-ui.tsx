@@ -1,72 +1,75 @@
 "use client";
 
-import type { ReactNode } from "react";
-import { ArrowDownToLine, ArrowUpDown, ArrowUpFromLine } from "lucide-react";
+import type { ComponentType } from "react";
+import { ArrowsDownUp, Hand, HandHeart, type IconProps } from "@phosphor-icons/react";
 import { cn } from "@/lib/utils";
 import { qty } from "@/lib/sawa/format";
+import { dosageForm, FormPictogram } from "@/components/pictograms";
+import { ClinicPhoto } from "@/components/clinic-photo";
 
-/** Shared building blocks for listing cards (Listings + Browse). */
+/**
+ * Shared building blocks for listing cards (Listings + Browse).
+ * Generic icons: Phosphor duotone (https://phosphoricons.com). Medicine-specific: components/pictograms.tsx.
+ */
 
-/** Borderless inline sort select with an icon. */
-export function SortSelect<T extends string>({ value, options, onChange }: { value: T; options: Partial<Record<T, string>>; onChange: (v: T) => void }) {
-  return (
-    <label className="flex items-center gap-1.5 text-sm text-muted-foreground">
-      <ArrowUpDown aria-hidden="true" className="size-3.5" />
-      <span className="sr-only">Sort by</span>
-      <select
-        value={value}
-        onChange={(e) => onChange(e.target.value as T)}
-        className="cursor-pointer rounded-md bg-transparent py-1 pr-1 font-medium text-foreground outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
-      >
-        {(Object.keys(options) as T[]).map((k) => <option key={k} value={k}>{options[k]}</option>)}
-      </select>
-    </label>
-  );
+/** Primary / secondary button colors (on top of shadcn's Button). */
+export const primary = "bg-(--brand) text-white hover:bg-(--brand-ink)";
+export const secondary = "bg-card hover:bg-(--paper-deep)";
+
+export type ListingProduct = { name: string; base_unit: string; attributes?: unknown };
+
+/** Wraps a Phosphor icon as duotone for components that take an icon component (e.g. EmptyState). */
+export function duotone(Icon: ComponentType<IconProps>) {
+  function Duotone(props: { className?: string; "aria-hidden"?: boolean }) {
+    return <Icon weight="duotone" {...props} />;
+  }
+  return Duotone;
 }
 
-export function initials(name: string): string {
-  const words = name.split(/\s+/).filter((w) => /^[A-ZÀ-Ý]/.test(w));
-  return (words.length ? words : name.split(/\s+/)).slice(0, 2).map((w) => w[0]).join("").toUpperCase();
+/** Need = a hand asking (blue), surplus/offer = a hand giving (green). */
+export function NeedIcon({ className, label }: { className?: string; label?: string }) {
+  return <Hand weight="duotone" aria-hidden={!label} aria-label={label} role={label ? "img" : undefined} className={cn("shrink-0 text-(--need)", className)} />;
+}
+export function SurplusIcon({ className, label }: { className?: string; label?: string }) {
+  return <HandHeart weight="duotone" aria-hidden={!label} aria-label={label} role={label ? "img" : undefined} className={cn("shrink-0 text-(--surplus)", className)} />;
 }
 
-const avatarColors = ["bg-violet-100 text-violet-900", "bg-sky-100 text-sky-900", "bg-rose-100 text-rose-900", "bg-amber-100 text-amber-900", "bg-teal-100 text-teal-900"];
-function avatarColor(id: string): string {
-  let h = 0;
-  for (const ch of id) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
-  return avatarColors[h % avatarColors.length];
+/** Just the medicine name in bold (strength/form stay in the tooltip). */
+export function ProductName({ product, className }: { product: ListingProduct; className?: string }) {
+  const medicine = (product.attributes as { medicine?: string } | null | undefined)?.medicine;
+  return <span className={cn("min-w-0 truncate font-semibold", className)}>{medicine || product.name}</span>;
 }
 
-/** Colored initials circle for a clinic (color is stable per id). */
-export function ClinicAvatar({ id, name, small, large }: { id: string; name: string; small?: boolean; large?: boolean }) {
+export type Tone = "brick" | "ochre" | "stone" | "green";
+const toneTile: Record<Tone, string> = {
+  brick: "bg-(--brick-tint) text-(--brick) [--pict-fill:var(--brick)]",
+  ochre: "bg-(--ochre-tint) text-(--ochre-ink) [--pict-fill:var(--ochre)]",
+  stone: "bg-(--stone-tint) text-(--ink-soft) [--pict-fill:var(--stone)]",
+  green: "bg-(--brand-tint) text-(--brand) [--pict-fill:var(--surplus)]",
+};
+
+/** Square tile with the dosage-form pictogram; its tint carries urgency / expiry. */
+export function FormTile({ product, tone, size = "md" }: { product: ListingProduct; tone: Tone; size?: "sm" | "md" }) {
   return (
     <span
       aria-hidden="true"
       className={cn(
-        "grid shrink-0 place-items-center rounded-full font-semibold",
-        small ? "size-6 text-[10px] ring-2 ring-card" : large ? "size-14 text-lg" : "size-9 text-xs",
-        avatarColor(id),
+        "grid shrink-0 place-items-center [--pict-fill-opacity:0.25]",
+        size === "md" ? "size-12 rounded-xl" : "size-8 rounded-lg",
+        toneTile[tone],
       )}
     >
-      {initials(name)}
+      <FormPictogram form={dosageForm(product)} className={size === "md" ? "size-7" : "size-5"} strokeWidth={1.6} />
     </span>
   );
 }
 
-/** Colored stripe on the left edge of a card (parent needs `relative overflow-hidden`). */
-export function CardStripe({ className }: { className: string }) {
-  return <span aria-hidden="true" className={cn("absolute inset-y-0 left-0 w-1", className)} />;
-}
-
-/** ↓/↑ icon + big quantity + unit. */
+/** Need/offer icon + big quantity + unit. */
 export function BigQuantity({ kind, quantity, unit }: { kind: "need" | "surplus"; quantity: number; unit: string }) {
   const unitLabel = qty(quantity, unit).replace(/^[\d,.]+\s/, "");
   return (
     <p className="flex items-center gap-2">
-      {kind === "need" ? (
-        <ArrowDownToLine role="img" aria-label="Needed" className="size-6 shrink-0 text-sky-600" strokeWidth={2.25} />
-      ) : (
-        <ArrowUpFromLine role="img" aria-label="Available" className="size-6 shrink-0 text-emerald-600" strokeWidth={2.25} />
-      )}
+      {kind === "need" ? <NeedIcon label="Needed" className="size-5" /> : <SurplusIcon label="Available" className="size-5" />}
       <span className="flex items-baseline gap-1.5">
         <span className="text-3xl font-semibold tabular-nums tracking-tight">{quantity.toLocaleString("en")}</span>
         <span className="text-sm text-muted-foreground">{unitLabel}</span>
@@ -75,13 +78,28 @@ export function BigQuantity({ kind, quantity, unit }: { kind: "need" | "surplus"
   );
 }
 
-/** Small uppercase section label with a count pill. */
-export function SectionLabel({ id, count, refreshing, children }: { id?: string; count?: number; refreshing?: ReactNode; children: ReactNode }) {
+export function CountPill({ count }: { count: number }) {
+  return <span className="rounded-full bg-(--paper-deep) px-2 py-0.5 text-xs font-medium tabular-nums text-(--ink-soft)">{count}</span>;
+}
+
+/** Borderless inline sort select with an icon. */
+export function SortSelect<T extends string>({ value, options, onChange }: { value: T; options: Partial<Record<T, string>>; onChange: (v: T) => void }) {
   return (
-    <h2 id={id} className="flex items-center gap-2 text-sm font-semibold uppercase tracking-wide text-muted-foreground">
-      {children}
-      {count !== undefined && <span className="rounded-full bg-muted px-2 py-0.5 text-xs tabular-nums">{count}</span>}
-      {refreshing}
-    </h2>
+    <label className="flex items-center gap-1.5 text-sm text-muted-foreground">
+      <ArrowsDownUp weight="duotone" aria-hidden="true" className="size-4" />
+      <span className="sr-only">Sort by</span>
+      <select
+        value={value}
+        onChange={(e) => onChange(e.target.value as T)}
+        className="cursor-pointer rounded-md bg-transparent py-1 pr-1 font-medium text-foreground outline-none hover:bg-(--paper-deep) focus-visible:ring-2 focus-visible:ring-ring"
+      >
+        {(Object.keys(options) as T[]).map((k) => <option key={k} value={k}>{options[k]}</option>)}
+      </select>
+    </label>
   );
+}
+
+/** Clinic photo (initials if none) in the three legacy sizes – used by the clinic profile and account page. */
+export function ClinicAvatar({ id, name, small, large }: { id: string; name: string; small?: boolean; large?: boolean }) {
+  return <ClinicPhoto id={id} name={name} size={small ? 24 : large ? 56 : 36} ring={small} />;
 }

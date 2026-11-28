@@ -17,7 +17,6 @@ export function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   useLiveUpdates(); // one Realtime connection per tab (header badge + Listings)
   if (pathname === "/sign-up/map") return children;
-  if (pathname.startsWith("/lab")) return children; // style lab brings its own chrome (components/lab/lab-shell.tsx)
   if (pathname.startsWith("/sign-up")) {
     return (
       <>

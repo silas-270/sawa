@@ -22,7 +22,7 @@ Hackathon-MVP: Medizinische Einrichtungen bieten **überschüssige Medikamente**
 | `/sign-up` (+ `/sign-up/map` im iframe, `/sign-up/confirm` für den Mail-Link) | Registrierung; Standort per Karten-Pin im Modal (`LocationField` → iframe `/sign-up/map?lat=&lng=`, OpenStreetMap/Leaflet, optional Google Maps) – keine Koordinaten-Eingabe | – |
 | Login | **noch keine Seite** – „Log in“ ist deaktiviert (`LOGIN_HREF = null` in `lib/sawa/client.ts`) | – |
 
-Header: „Sawa“ + Pill-Nav (*Browse*, *Listings* mit Anzahl = Summe der ungelesenen Neuigkeiten, s. u.; normal als „Listings · 3“, bei Hover als grünes Badge) + rechts *Log in*/*Register clinic* bzw. Klinikname-Menü (*Account*, *Log out*). Footer: WHO-eEML-Quellenangabe (Pflicht). Layout-Logik in `components/app-shell.tsx`.
+Header: Logo (`components/logo.tsx`) + Pill-Nav (*Browse*, *Listings* mit Anzahl = Summe der ungelesenen Neuigkeiten, s. u.; normal als „Listings · 3“, bei Hover als grünes Badge) + rechts *Log in*/*Register clinic* bzw. Klinikname-Menü (*Account*, *Log out*). Footer: WHO-eEML-Quellenangabe + Foto-Credits (beides Pflicht). Layout-Logik in `components/app-shell.tsx`.
 
 **Kontakt-Flow:** Nur die **erste** Kontaktaufnahme hat ein Textfeld (`matches.message`). Danach läuft alles per Mail (`mailto:`-Button). Die Kontakt-Mail liegt in `facility_contacts` und ist per RLS nur sichtbar für: die Klinik, die mich kontaktiert hat, und Partner nach *Accept*.
 
@@ -30,14 +30,18 @@ Header: „Sawa“ + Pill-Nav (*Browse*, *Listings* mit Anzahl = Summe der ungel
 
 ```
 frontend/                # Next.js 16 + shadcn (base-ui) – eigene Regeln: frontend/AGENTS.md
-  app/                   # page.tsx (/), listings/, account/ – dünne Server-Pages
+  app/                   # page.tsx (/), browse/, listings/, account/ – dünne Server-Pages
   components/
     app-shell.tsx, site-header.tsx, site-footer.tsx, auth-links.tsx, require-login.tsx
     states.tsx           # Skeleton, Spinner, EmptyState, ErrorState – für alle Lade-/Leer-/Fehlerzustände nutzen
     clinic-profile.tsx   # Klinik-Steckbrief: <ClinicName facility={…}/> → Modal. Kliniknamen immer damit anzeigen (nie in button/a/label)
     offer-detail-dialog.tsx, reach-out-form.tsx, product-combobox.tsx, clinic-signup-form.tsx
-    home/                # home.tsx, offer-browser.tsx
-    listings/            # listings-page.tsx, new-listing-form.tsx, listing-list.tsx (Karten, Kontakte, Sortierung, History)
+    listing-ui.tsx       # Bausteine für Listing-Karten: FormTile, BigQuantity, ProductName, NeedIcon/SurplusIcon, SortSelect, CountPill, primary/secondary
+    pictograms.tsx       # eigene SVG-Piktogramme je Darreichungsform + dosageForm(product)
+    clinic-photo.tsx     # <ClinicPhoto/>: Foto je Demo-Klinik (public/clinics/), sonst Initialen
+    logo.tsx             # Sawa-Zeichen (geteilte Kapsel) + Wortmarke
+    browse/              # browse-page.tsx (Intro, Suche/Filter, Angebots-Kacheln)
+    listings/            # listings-page.tsx (Karten, Kontakte, Sortierung, History), new-listing-form.tsx
     account/             # account-page.tsx
   lib/sawa/
     config.ts            # Supabase-URL + Publishable Key (Env-Vars NEXT_PUBLIC_SUPABASE_* mit Projekt-Defaults)
@@ -56,10 +60,20 @@ backend/
 
 ### Listings (Karten)
 
-- Karte = ein Listing: Name, Streifen links (Need: Dringlichkeit rot/amber/grau · Surplus: grün, amber wenn bald ablaufend), Icon vor der Menge (↓ blau = Need, ↑ grün = Surplus), rechts Button „x matches“ mit Avataren. **Immer zugeklappt** beim Laden.
+- Karte = ein Listing: Kachel links mit dem Piktogramm der Darreichungsform, getönt nach Dringlichkeit (Need: rot/ocker/grau) bzw. Ablauf (Surplus: grün, ocker wenn bald ablaufend) · fetter Medikamentenname (nur `attributes.medicine`, voller Name im Tooltip) · Icon vor der Menge (Hand blau = Need, Hand-Herz grün = Surplus) · rechts Button „x matches“ mit Klinikfotos. **Immer zugeklappt** beim Laden.
 - Aufgeklappt: eine Zeile je Klinik. Menge als `angefragt/meine Menge` (bei bloßen Matches: max. möglich), grün ≥ 80 %, amber ≥ 50 %, rot < 50 %. Aktionen je Zustand: *Reach out* · *Decline*/*Accept* · *Received* (nur Empfänger) + *Cancel* · *Withdraw*. Erste Nachricht als Box darunter.
 - **Neuigkeiten** (neue Nachricht, neues Match, Anfrage angenommen) → oranger Kreis mit Anzahl am Matches-Button; Klick darauf = gelesen. Gespeichert in `localStorage` je Facility (`lib/sawa/seen.ts`, nur pro Gerät). Beim allerersten Besuch zählen nur Nachrichten/Zusagen, nicht alle bestehenden Matches. Header-Badge = Summe aller Kreise.
 - Sortierung „Relevance“: Neues zuerst → offene Anfragen → Dringlichkeit bzw. Ablauf → neueste.
+
+### Design
+
+Ruhig und professionell; Charakter kommt aus echtem Inhalt statt aus Deko.
+
+- **Schrift:** Rubik (`next/font`, Variable `--font-rubik` = `font-sans`). Zahlen mit `tabular-nums`.
+- **Farben:** Palette in `app/globals.css` (`:root`), nutzen als `bg-(--brand)`, `text-(--ochre-ink)` usw. – warmes Papier `--paper`, weiße Karten, **ein** Grün (`--brand`) + **ein** Ocker-Akzent (`--ochre`: Neuigkeiten, „expires soon“). Need = `--need` (blau), Surplus = `--surplus` (grün), dringend = `--brick`. Keine Verläufe, kein Glow, keine Emojis, Überschriften im Satzstil.
+- **Flächen:** `card-surface` (weiß, Haarlinie, `rounded-xl`-Radius); Buttons über `primary`/`secondary` aus `listing-ui.tsx`.
+- **Icons:** generische Icons aus **Phosphor, `weight="duotone"`** (`@phosphor-icons/react`; Pfeile/Plus/Haken `bold`). Need = `Hand`, Offer/Surplus = `HandHeart` (`NeedIcon`/`SurplusIcon`). Medikamenten-spezifisch: eigene Piktogramme (`pictograms.tsx`). Einige geteilte Komponenten (Dialog, states.tsx) nutzen noch lucide.
+- **Fotos:** echte Fotos statt Initialen-Avatare (`ClinicPhoto`). Demo-Fotos aus Wikimedia Commons (CC BY-SA / Public Domain) → Credits im Footer pflegen. Echte Kliniken bräuchten Foto-Upload (Supabase Storage).
 
 ## Backend: Supabase
 

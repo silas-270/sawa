@@ -1,27 +1,33 @@
 "use client";
 
+/**
+ * Browse: public list of available medicines (search, filters, sort, "Show more"),
+ * a one-line intro when logged out, click → detail overlay with *Reach out*.
+ */
+
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { ChevronDown, MessageSquare, PackageOpen, Search, SearchX } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { CaretDown, ChatCircleDots, MagnifyingGlass, MagnifyingGlassMinus, Package } from "@phosphor-icons/react";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { OfferDetailDialog } from "@/components/offer-detail-dialog";
 import { ClinicName } from "@/components/clinic-profile";
-import { BigQuantity, CardStripe, ClinicAvatar, SectionLabel, SortSelect } from "@/components/listing-ui";
 import { EmptyState, ErrorState, LoadingRegion, Skeleton, Spinner } from "@/components/states";
-import { buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import { SIGN_UP_HREF } from "@/lib/sawa/client";
-import { api } from "@/lib/sawa/client";
-import { errorMessage, useDebounced } from "@/lib/sawa/hooks";
+import { api, SIGN_UP_HREF } from "@/lib/sawa/client";
+import { errorMessage, useDebounced, useSession } from "@/lib/sawa/hooks";
 import { expiresSoon, expiryText, km } from "@/lib/sawa/format";
 import type { BrowseItem, BrowseSort } from "@/lib/sawa/api";
+import { ClinicPhoto } from "@/components/clinic-photo";
+import { BigQuantity, CountPill, duotone, FormTile, primary, ProductName, secondary, SortSelect, SurplusIcon } from "@/components/listing-ui";
 
 const PAGE = 20;
 const UNITS = ["tablet", "capsule", "ml", "vial", "ampoule", "sachet", "unit"];
-const selectClass = "h-8 rounded-lg border border-input bg-background px-2 text-sm";
-
+const selectClass = "h-9 cursor-pointer rounded-lg border bg-card px-2.5 text-sm outline-none hover:bg-(--paper-deep) focus-visible:ring-2 focus-visible:ring-ring";
 const sortLabels: Record<BrowseSort, string> = { expiry: "Expiring first", distance: "Nearest first", quantity: "Largest quantity" };
+
+const NoResultsIcon = duotone(MagnifyingGlassMinus);
+const EmptyIcon = duotone(Package);
 
 function isoInDays(days: number) {
   const d = new Date();
@@ -29,7 +35,30 @@ function isoInDays(days: number) {
   return d.toISOString().slice(0, 10);
 }
 
-export function OfferBrowser({ signedIn, onRequested }: { signedIn: boolean; onRequested: () => void }) {
+export function BrowsePage() {
+  const { signedIn, loading } = useSession();
+
+  return (
+    <div className="grid gap-10">
+      {!loading && !signedIn && (
+        <section className="card-surface flex flex-wrap items-center justify-between gap-4 p-6">
+          <div>
+            <h2 className="text-2xl font-semibold tracking-tight">Share surplus medicines before they expire.</h2>
+            <p className="mt-1 text-muted-foreground">
+              Clinics offer what they have too much of – and find what they are missing nearby.{" "}
+              <Link href="/" className="text-(--brand) underline underline-offset-2">Why Sawa?</Link>
+            </p>
+          </div>
+          <Link href={SIGN_UP_HREF} className={cn(buttonVariants({ size: "lg" }), primary)}>Register your clinic</Link>
+        </section>
+      )}
+
+      <OfferBrowser key={String(signedIn)} signedIn={signedIn} />
+    </div>
+  );
+}
+
+function OfferBrowser({ signedIn }: { signedIn: boolean }) {
   const [query, setQuery] = useState("");
   const [unit, setUnit] = useState("");
   const [minDays, setMinDays] = useState("");
@@ -89,13 +118,13 @@ export function OfferBrowser({ signedIn, onRequested }: { signedIn: boolean; onR
     <section aria-labelledby="available-medicines">
       <h1 id="available-medicines" className="mb-6 text-3xl font-semibold tracking-tight">Available medicines</h1>
 
-      <div className="mb-8 grid gap-3 rounded-xl border bg-card p-4">
+      <div className="card-surface mb-8 grid gap-3 p-4">
         <label className="relative">
           <span className="sr-only">Search medicines</span>
-          <Search aria-hidden="true" className="absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
-          <Input className="h-10 pl-8" placeholder="Search a medicine, e.g. amoxicillin" value={query} onChange={(e) => setQuery(e.target.value)} />
+          <MagnifyingGlass weight="duotone" aria-hidden="true" className="absolute top-1/2 left-3 size-5 -translate-y-1/2 text-muted-foreground" />
+          <Input className="h-11 rounded-lg pl-10 text-base md:text-base" placeholder="Search a medicine, e.g. amoxicillin" value={query} onChange={(e) => setQuery(e.target.value)} />
         </label>
-        <div className="flex flex-wrap gap-2 text-sm">
+        <div className="flex flex-wrap gap-2">
           <select aria-label="Form" className={selectClass} value={unit} onChange={(e) => setUnit(e.target.value)}>
             <option value="">All forms</option>
             {UNITS.map((u) => <option key={u} value={u}>{u}</option>)}
@@ -119,11 +148,14 @@ export function OfferBrowser({ signedIn, onRequested }: { signedIn: boolean; onR
 
       <div className="mb-3 flex items-center justify-between gap-4">
         {firstLoad ? (
-          <Skeleton className="h-5 w-28" />
+          <Skeleton className="h-6 w-28" />
         ) : (
-          <SectionLabel count={error ? undefined : total} refreshing={loading && <Spinner className="size-3.5" />}>
-            <span aria-live="polite">Offers</span>
-          </SectionLabel>
+          <h2 className="flex items-center gap-2">
+            <SurplusIcon className="size-5" />
+            <span className="text-lg font-semibold" aria-live="polite">Offers</span>
+            {!error && <CountPill count={total} />}
+            {loading && <Spinner className="size-3.5 text-muted-foreground" />}
+          </h2>
         )}
         <SortSelect
           value={sort}
@@ -136,14 +168,18 @@ export function OfferBrowser({ signedIn, onRequested }: { signedIn: boolean; onR
 
       {firstLoad && (
         <LoadingRegion label="Loading available medicines" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {[0, 1, 2, 3, 4].map((i) => (
-            <div key={i} className="relative grid gap-3 overflow-hidden rounded-xl border bg-card py-4 pl-5 pr-4">
-              <CardStripe className="bg-muted" />
-              <Skeleton className="h-4.5 w-3/4" />
-              <Skeleton className="h-3.5 w-24" />
-              <Skeleton className="mt-3 h-8 w-28" />
+          {[0, 1, 2, 3, 4, 5].map((i) => (
+            <div key={i} className="card-surface grid gap-3 p-4">
+              <span className="flex gap-3">
+                <Skeleton className="size-12 rounded-xl" />
+                <span className="grid flex-1 content-start gap-2">
+                  <Skeleton className="h-4.5 w-3/4" />
+                  <Skeleton className="h-3.5 w-24" />
+                </span>
+              </span>
+              <Skeleton className="h-8 w-28" />
               <Skeleton className="h-6 w-2/3" />
-              <Skeleton className="h-8 w-full rounded-lg" />
+              <Skeleton className="h-9 w-full rounded-lg" />
             </div>
           ))}
         </LoadingRegion>
@@ -152,14 +188,12 @@ export function OfferBrowser({ signedIn, onRequested }: { signedIn: boolean; onR
       {!error && !loading && items.length === 0 && (
         hasFilters ? (
           <EmptyState
-            icon={SearchX}
+            icon={NoResultsIcon}
             title={query.trim() ? `No offers for “${query.trim()}”` : "No offers match these filters"}
             action={
               <>
-                <Button variant="outline" onClick={clearFilters}>Clear filters</Button>
-                {signedIn && (
-                  <Link href="/listings" className={buttonVariants({ variant: "ghost" })}>Post it as a need instead</Link>
-                )}
+                <Button variant="outline" className={secondary} onClick={clearFilters}>Clear filters</Button>
+                {signedIn && <Link href="/listings" className={buttonVariants({ variant: "ghost" })}>Post it as a need instead</Link>}
               </>
             }
           >
@@ -169,10 +203,10 @@ export function OfferBrowser({ signedIn, onRequested }: { signedIn: boolean; onR
           </EmptyState>
         ) : (
           <EmptyState
-            icon={PackageOpen}
+            icon={EmptyIcon}
             title="No surplus medicines listed right now"
             action={
-              <Link href={signedIn ? "/listings" : SIGN_UP_HREF} className={cn(buttonVariants(), "bg-emerald-800 text-white hover:bg-emerald-900")}>
+              <Link href={signedIn ? "/listings" : SIGN_UP_HREF} className={cn(buttonVariants(), primary)}>
                 {signedIn ? "List your surplus" : "Register your clinic"}
               </Link>
             }
@@ -189,32 +223,36 @@ export function OfferBrowser({ signedIn, onRequested }: { signedIn: boolean; onR
           const distance = km(item.distance_km);
           return (
             <li key={item.offer.id} className="flex">
-              <article className="group relative flex w-full flex-col gap-1 overflow-hidden rounded-xl border bg-card py-4 pl-5 pr-4 transition-colors hover:border-emerald-300 hover:bg-emerald-50/50">
+              <article className="card-surface group relative flex w-full flex-col gap-4 p-4 transition-colors hover:border-(--brand)/35">
                 {/* Covers the whole card; only the clinic name sits above it (no button inside a button). */}
                 <button
                   type="button"
                   onClick={() => setSelected(item)}
                   aria-label={`Reach out about ${item.product.name} from ${item.facility.name}, ${exp}`}
                   title={item.product.name}
-                  className="absolute inset-0 cursor-pointer rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+                  className="absolute inset-0 cursor-pointer rounded-[inherit] outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
                 />
-                <CardStripe className={soon ? "bg-amber-400" : "bg-emerald-600"} />
-                <span className="line-clamp-2 font-semibold">{item.product.name}</span>
-                <span className="text-xs text-muted-foreground">
-                  <span className={cn(soon && "font-medium text-amber-800")}>{exp}</span>
+                <span className="flex items-start gap-3">
+                  <FormTile product={item.product} tone={soon ? "ochre" : "green"} />
+                  <span className="grid min-w-0 gap-1 pt-0.5">
+                    <ProductName product={item.product} />
+                    <span className="text-xs text-muted-foreground">
+                      <span className={cn(soon && "rounded-full bg-(--ochre-tint) px-2 py-0.5 font-medium text-(--ochre-ink)")}>{exp}</span>
+                    </span>
+                  </span>
                 </span>
-                <span className="mt-auto pt-4 pb-3">
+                <span className="mt-auto">
                   <BigQuantity kind="surplus" quantity={item.offer.quantity} unit={item.product.base_unit} />
                 </span>
-                <span className="flex min-w-0 items-center gap-2 border-t border-border/60 pt-3 text-sm">
-                  <ClinicAvatar id={item.facility.id} name={item.facility.name} small />
+                <span className="flex min-w-0 items-center gap-2 border-t pt-3 text-sm">
+                  <ClinicPhoto id={item.facility.id} name={item.facility.name} size={24} />
                   <span className="min-w-0 flex-1">
                     <ClinicName facility={item.facility} className="relative z-10 truncate" />
                   </span>
-                  {distance && <span className="shrink-0 text-xs text-muted-foreground">{distance}</span>}
+                  {distance && <span className="shrink-0 text-xs text-muted-foreground tabular-nums">{distance}</span>}
                 </span>
-                <span className="mt-3 inline-flex items-center justify-center gap-1.5 rounded-lg border border-emerald-800/15 bg-emerald-50 py-1.5 text-sm font-medium text-emerald-900 transition-colors group-hover:border-emerald-800 group-hover:bg-emerald-800 group-hover:text-white">
-                  <MessageSquare aria-hidden="true" className="size-4" /> Reach out
+                <span className="-mt-1 inline-flex items-center justify-center gap-1.5 rounded-lg bg-(--brand-tint) py-2 text-sm font-medium text-(--brand-ink) transition-colors group-hover:bg-(--brand) group-hover:text-white">
+                  <ChatCircleDots weight="duotone" aria-hidden="true" className="size-4.5" /> Reach out
                 </span>
               </article>
             </li>
@@ -223,9 +261,9 @@ export function OfferBrowser({ signedIn, onRequested }: { signedIn: boolean; onR
       </ul>
 
       {items.length < total && (
-        <div className="mt-3 flex justify-center">
-          <Button variant="outline" className="rounded-full bg-card" onClick={loadMore} disabled={loading || loadingMore}>
-            {loadingMore ? <><Spinner /> Loading…</> : <>Show {Math.min(PAGE, total - items.length)} more <ChevronDown aria-hidden="true" /></>}
+        <div className="mt-4 flex justify-center">
+          <Button variant="outline" className={cn(secondary, "rounded-full")} onClick={loadMore} disabled={loading || loadingMore}>
+            {loadingMore ? <><Spinner /> Loading…</> : <>Show {Math.min(PAGE, total - items.length)} more <CaretDown weight="bold" aria-hidden="true" /></>}
           </Button>
         </div>
       )}
@@ -234,7 +272,7 @@ export function OfferBrowser({ signedIn, onRequested }: { signedIn: boolean; onR
         item={selected}
         signedIn={signedIn}
         onClose={() => setSelected(null)}
-        onRequested={() => { setReloadKey((k) => k + 1); onRequested(); }}
+        onRequested={() => setReloadKey((k) => k + 1)}
       />
     </section>
   );
