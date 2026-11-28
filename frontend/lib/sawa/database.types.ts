@@ -335,6 +335,7 @@ export type Database = {
         }[]
       }
       delete_my_account: { Args: never; Returns: undefined }
+      demand_open: { Args: { p_demand_id: string }; Returns: number }
       facility_distance: { Args: { a: string; b: string }; Returns: number }
       get_feed: {
         Args: { n?: number }
@@ -369,6 +370,7 @@ export type Database = {
         }
         Returns: number
       }
+      offer_available: { Args: { p_offer_id: string }; Returns: number }
       propose_match: {
         Args: {
           p_demand_id: string
