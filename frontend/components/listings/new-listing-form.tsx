@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -55,8 +54,7 @@ export function NewListingForm({ onCreated }: { onCreated: () => void }) {
   }
 
   return (
-    <section aria-labelledby="new-listing" className="grid gap-4 rounded-xl border bg-card p-5">
-      <h2 id="new-listing" className="text-lg font-semibold">New listing</h2>
+    <div className="grid gap-4">
 
       <div className="flex gap-2" role="group" aria-label="Listing type">
         <button type="button" className={toggle} aria-pressed={mode === "offer"} onClick={() => { setMode("offer"); setResult(null); }}>
@@ -116,14 +114,13 @@ export function NewListingForm({ onCreated }: { onCreated: () => void }) {
           Saved.{" "}
           {result.matches > 0 ? (
             <>
-              We found <strong>{result.matches} matching {result.matches === 1 ? "clinic" : "clinics"}</strong>.{" "}
-              <Link href="/" className="underline underline-offset-2">See matches</Link>
+              We found <strong>{result.matches} matching {result.matches === 1 ? "clinic" : "clinics"}</strong> – close this window to see them and reach out.
             </>
           ) : (
-            <>No match yet – we&apos;ll show it on the start page as soon as a clinic {result.mode === "offer" ? "needs" : "offers"} it.</>
+            <>No match yet – we&apos;ll show it under your listing as soon as a clinic {result.mode === "offer" ? "needs" : "offers"} it.</>
           )}
         </p>
       )}
-    </section>
+    </div>
   );
 }

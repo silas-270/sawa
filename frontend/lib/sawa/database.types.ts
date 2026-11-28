@@ -64,7 +64,6 @@ export type Database = {
       }
       facilities: {
         Row: {
-          contact_mail: string | null
           created_at: string
           id: string
           lat: number | null
@@ -74,7 +73,6 @@ export type Database = {
           owner_type: Database["public"]["Enums"]["owner_type"]
         }
         Insert: {
-          contact_mail?: string | null
           created_at?: string
           id: string
           lat?: number | null
@@ -84,7 +82,6 @@ export type Database = {
           owner_type: Database["public"]["Enums"]["owner_type"]
         }
         Update: {
-          contact_mail?: string | null
           created_at?: string
           id?: string
           lat?: number | null
@@ -94,6 +91,29 @@ export type Database = {
           owner_type?: Database["public"]["Enums"]["owner_type"]
         }
         Relationships: []
+      }
+      facility_contacts: {
+        Row: {
+          contact_mail: string | null
+          facility_id: string
+        }
+        Insert: {
+          contact_mail?: string | null
+          facility_id: string
+        }
+        Update: {
+          contact_mail?: string | null
+          facility_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "facility_contacts_facility_id_fkey"
+            columns: ["facility_id"]
+            isOneToOne: true
+            referencedRelation: "facilities"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       facility_routes: {
         Row: {
@@ -142,9 +162,11 @@ export type Database = {
           created_at: string
           demand_id: string
           id: string
+          message: string | null
           offer_id: string
           proposed_by: string
           quantity: number
+          reply: string | null
           status: Database["public"]["Enums"]["match_status"]
           updated_at: string
         }
@@ -152,9 +174,11 @@ export type Database = {
           created_at?: string
           demand_id: string
           id?: string
+          message?: string | null
           offer_id: string
           proposed_by: string
           quantity: number
+          reply?: string | null
           status?: Database["public"]["Enums"]["match_status"]
           updated_at?: string
         }
@@ -162,9 +186,11 @@ export type Database = {
           created_at?: string
           demand_id?: string
           id?: string
+          message?: string | null
           offer_id?: string
           proposed_by?: string
           quantity?: number
+          reply?: string | null
           status?: Database["public"]["Enums"]["match_status"]
           updated_at?: string
         }
@@ -344,14 +370,21 @@ export type Database = {
         Returns: number
       }
       propose_match: {
-        Args: { p_demand_id: string; p_offer_id: string; p_quantity?: number }
+        Args: {
+          p_demand_id: string
+          p_message?: string
+          p_offer_id: string
+          p_quantity?: number
+        }
         Returns: {
           created_at: string
           demand_id: string
           id: string
+          message: string | null
           offer_id: string
           proposed_by: string
           quantity: number
+          reply: string | null
           status: Database["public"]["Enums"]["match_status"]
           updated_at: string
         }
@@ -363,14 +396,16 @@ export type Database = {
         }
       }
       request_offer: {
-        Args: { p_offer_id: string; p_quantity?: number }
+        Args: { p_message?: string; p_offer_id: string; p_quantity?: number }
         Returns: {
           created_at: string
           demand_id: string
           id: string
+          message: string | null
           offer_id: string
           proposed_by: string
           quantity: number
+          reply: string | null
           status: Database["public"]["Enums"]["match_status"]
           updated_at: string
         }
@@ -385,15 +420,18 @@ export type Database = {
       transition_match: {
         Args: {
           p_match_id: string
+          p_reply?: string
           p_status: Database["public"]["Enums"]["match_status"]
         }
         Returns: {
           created_at: string
           demand_id: string
           id: string
+          message: string | null
           offer_id: string
           proposed_by: string
           quantity: number
+          reply: string | null
           status: Database["public"]["Enums"]["match_status"]
           updated_at: string
         }

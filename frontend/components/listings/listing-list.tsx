@@ -1,20 +1,25 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
+import { ArrowDownLeft, ArrowUpRight, MessageSquare } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { ReachOutForm } from "@/components/reach-out-form";
 import { api } from "@/lib/sawa/client";
-import { errorMessage, notifyDataChanged, useLoader } from "@/lib/sawa/hooks";
-import { expiresSoon, expiryText, qty, urgencyLabel } from "@/lib/sawa/format";
-import type { MyListings, Urgency } from "@/lib/sawa/api";
+import { errorMessage, notifyDataChanged, useDataVersion, useLoader } from "@/lib/sawa/hooks";
+import { expiresSoon, expiryText, km, matchReasons, qty, urgencyLabel } from "@/lib/sawa/format";
+import type { FeedItem, MyListings, Urgency } from "@/lib/sawa/api";
 
 type OfferRow = MyListings["offers"][number];
 type DemandRow = MyListings["demands"][number];
 
-export function ListingList({ refreshKey }: { refreshKey: number }) {
+export function ListingList({ refreshKey, onCreate }: { refreshKey: number; onCreate: () => void }) {
   const [localKey, setLocalKey] = useState(0);
-  const data = useLoader(() => api.myListings(), [refreshKey, localKey]);
+  const version = useDataVersion();
+  const data = useLoader(() => api.myListings(), [refreshKey, localKey, version]);
+  const [contact, setContact] = useState<FeedItem | null>(null);
   const reload = () => { setLocalKey((k) => k + 1); notifyDataChanged(); };
 
   if (data.loading && !data.data) return <p className="text-sm text-muted-foreground">Loading your listings…</p>;
@@ -24,18 +29,27 @@ export function ListingList({ refreshKey }: { refreshKey: number }) {
   const activeDemands = demands.filter((d) => d.status === "active");
   const closed = [...offers.filter((o) => o.status === "closed"), ...demands.filter((d) => d.status === "closed")];
 
+  if (!offers.length && !demands.length) {
+    return (
+      <div className="grid gap-3 rounded-xl border bg-card p-6">
+        <p>Nothing listed yet. Add what you need or what you have too much of – we&apos;ll show matching clinics right here.</p>
+        <Button className="justify-self-start bg-emerald-800 text-white hover:bg-emerald-900" onClick={onCreate}>Create your first listing</Button>
+      </div>
+    );
+  }
+
   return (
     <div className="grid gap-6">
-      <section aria-labelledby="my-offers" className="grid gap-2">
-        <h2 id="my-offers" className="text-lg font-semibold">My surplus <span className="text-muted-foreground">({activeOffers.length})</span></h2>
-        {activeOffers.length === 0 && <p className="text-sm text-muted-foreground">Nothing offered right now.</p>}
-        {activeOffers.map((o) => <OfferItem key={o.id} o={o} onChange={reload} />)}
-      </section>
-
       <section aria-labelledby="my-needs" className="grid gap-2">
         <h2 id="my-needs" className="text-lg font-semibold">My needs <span className="text-muted-foreground">({activeDemands.length})</span></h2>
         {activeDemands.length === 0 && <p className="text-sm text-muted-foreground">No open needs.</p>}
-        {activeDemands.map((d) => <DemandItem key={d.id} d={d} onChange={reload} />)}
+        {activeDemands.map((d) => <DemandItem key={d.id} d={d} onChange={reload} onContact={setContact} />)}
+      </section>
+
+      <section aria-labelledby="my-offers" className="grid gap-2">
+        <h2 id="my-offers" className="text-lg font-semibold">My surplus <span className="text-muted-foreground">({activeOffers.length})</span></h2>
+        {activeOffers.length === 0 && <p className="text-sm text-muted-foreground">Nothing offered right now.</p>}
+        {activeOffers.map((o) => <OfferItem key={o.id} o={o} onChange={reload} onContact={setContact} />)}
       </section>
 
       {closed.length > 0 && (
@@ -50,16 +64,67 @@ export function ListingList({ refreshKey }: { refreshKey: number }) {
           </ul>
         </details>
       )}
+
+      <Dialog open={!!contact} onOpenChange={(open) => { if (!open) { setContact(null); reload(); } }}>
+        <DialogContent className="sm:max-w-lg">
+          {contact && (
+            <>
+              <DialogHeader>
+                <DialogTitle>Reach out to {contact.partner.name}</DialogTitle>
+              </DialogHeader>
+              <p className="text-sm text-muted-foreground">
+                {contact.product.name} ·{" "}
+                {contact.direction === "incoming"
+                  ? `they have ${qty(contact.offer.quantity, contact.product.base_unit)}`
+                  : `they need ${qty(contact.demand.quantity, contact.product.base_unit)}`}
+                {km(contact.distance_km) ? ` · ${km(contact.distance_km)}` : ""}
+              </p>
+              <ReachOutForm
+                key={`${contact.offer.id}:${contact.demand.id}`}
+                to={contact.partner.name}
+                intent={contact.direction === "incoming" ? "request" : "offer"}
+                unit={contact.product.base_unit}
+                maxQty={Math.min(contact.offer.quantity, contact.demand.quantity)}
+                defaultQty={Math.min(contact.offer.quantity, contact.demand.quantity)}
+                onSend={(q, msg) => api.proposeMatch(contact.offer.id, contact.demand.id, q, msg)}
+              />
+            </>
+          )}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
 
-function Stats({ matchCount, openMatches }: { matchCount: number; openMatches: number }) {
+/** Matching clinics for one listing, with "Reach out". */
+function Matches({ matches, onContact }: { matches: FeedItem[]; onContact: (f: FeedItem) => void }) {
+  if (!matches.length) return <p className="border-t pt-2 text-xs text-muted-foreground">No matching clinic yet.</p>;
   return (
-    <span className="flex gap-1.5">
-      {matchCount > 0 && <Badge className="bg-emerald-100 text-emerald-950">{matchCount} {matchCount === 1 ? "match" : "matches"}</Badge>}
-      {openMatches > 0 && <Badge className="bg-sky-100 text-sky-950">{openMatches} in progress</Badge>}
-    </span>
+    <ul className="grid gap-1 border-t pt-2">
+      {matches.map((f) => {
+        const incoming = f.direction === "incoming";
+        const unit = f.product.base_unit;
+        return (
+          <li key={`${f.offer.id}:${f.demand.id}`} className="flex flex-wrap items-center justify-between gap-2 rounded-lg px-2 py-1.5 hover:bg-muted/50">
+            <span className="grid text-sm">
+              <span className="flex items-center gap-1.5">
+                {incoming ? <ArrowDownLeft aria-hidden="true" className="size-4 text-emerald-700" /> : <ArrowUpRight aria-hidden="true" className="size-4 text-amber-700" />}
+                <span className="font-medium">{f.partner.name}</span>
+                {incoming ? ` has ${qty(f.offer.quantity, unit)}` : ` needs ${qty(f.demand.quantity, unit)}`}
+              </span>
+              <span className="pl-5.5 text-xs text-muted-foreground">{matchReasons(f.factors, f.distance_km).join(" · ")}</span>
+            </span>
+            {f.match ? (
+              <a href="#messages" className="text-sm text-emerald-800 underline underline-offset-2">In contact · see messages</a>
+            ) : (
+              <Button size="sm" variant="outline" onClick={() => onContact(f)}>
+                <MessageSquare aria-hidden="true" /> Reach out
+              </Button>
+            )}
+          </li>
+        );
+      })}
+    </ul>
   );
 }
 
@@ -74,7 +139,7 @@ function useRowActions(onChange: () => void) {
   return { busy, error, run };
 }
 
-function OfferItem({ o, onChange }: { o: OfferRow; onChange: () => void }) {
+function OfferItem({ o, onChange, onContact }: { o: OfferRow; onChange: () => void; onContact: (f: FeedItem) => void }) {
   const [editing, setEditing] = useState(false);
   const { busy, error, run } = useRowActions(onChange);
   async function save(e: FormEvent<HTMLFormElement>) {
@@ -93,7 +158,6 @@ function OfferItem({ o, onChange }: { o: OfferRow; onChange: () => void }) {
           </p>
         </div>
         <div className="flex items-center gap-2">
-          <Stats matchCount={o.matchCount} openMatches={o.openMatches} />
           <Button size="sm" variant="ghost" onClick={() => setEditing((v) => !v)}>Edit</Button>
           <Button size="sm" variant="outline" disabled={busy} onClick={() => run(() => api.closeOffer(o.id))}>Close</Button>
         </div>
@@ -105,12 +169,13 @@ function OfferItem({ o, onChange }: { o: OfferRow; onChange: () => void }) {
           <Button type="submit" size="sm" disabled={busy}>Save</Button>
         </form>
       )}
+      <Matches matches={o.matches} onContact={onContact} />
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
     </div>
   );
 }
 
-function DemandItem({ d, onChange }: { d: DemandRow; onChange: () => void }) {
+function DemandItem({ d, onChange, onContact }: { d: DemandRow; onChange: () => void; onContact: (f: FeedItem) => void }) {
   const [editing, setEditing] = useState(false);
   const { busy, error, run } = useRowActions(onChange);
   async function save(e: FormEvent<HTMLFormElement>) {
@@ -129,7 +194,6 @@ function DemandItem({ d, onChange }: { d: DemandRow; onChange: () => void }) {
           </p>
         </div>
         <div className="flex items-center gap-2">
-          <Stats matchCount={d.matchCount} openMatches={d.openMatches} />
           <Button size="sm" variant="ghost" onClick={() => setEditing((v) => !v)}>Edit</Button>
           <Button size="sm" variant="outline" disabled={busy} onClick={() => run(() => api.closeDemand(d.id))}>Close</Button>
         </div>
@@ -145,6 +209,7 @@ function DemandItem({ d, onChange }: { d: DemandRow; onChange: () => void }) {
           <Button type="submit" size="sm" disabled={busy}>Save</Button>
         </form>
       )}
+      <Matches matches={d.matches} onContact={onContact} />
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
     </div>
   );

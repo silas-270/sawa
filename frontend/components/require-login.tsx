@@ -7,8 +7,9 @@ import { cn } from "@/lib/utils";
 import { useSession } from "@/lib/sawa/hooks";
 
 /** Renders children only when logged in; otherwise a short hint with a login link. */
-export function RequireLogin({ children, what }: { children: ReactNode; what: string }) {
+export function RequireLogin({ children, what, quiet = false }: { children: ReactNode; what: string; quiet?: boolean }) {
   const { loading, signedIn } = useSession();
+  if (quiet && !signedIn) return null; // render nothing instead of a hint
   if (loading) return <p className="text-sm text-muted-foreground">Loading…</p>;
   if (!signedIn) {
     return (

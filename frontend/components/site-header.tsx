@@ -20,11 +20,15 @@ export function SiteHeader() {
   const [menuOpen, setMenuOpen] = useState(false);
   const version = useDataVersion();
   const inbox = useLoader(() => (signedIn ? api.getInbox() : Promise.resolve(null)), [signedIn, pathname, version]);
-  const actionCount = inbox.data?.actionNeeded.length ?? 0;
+  const actionCount = inbox.data?.actionCount ?? 0;
 
   const nav = [
-    { href: "/", label: "Medicines", badge: actionCount },
-    ...(signedIn ? [{ href: "/listings", label: "My listings", badge: 0 }] : []),
+    { href: "/", label: "Medicines", badge: 0 },
+    ...(signedIn
+      ? [
+          { href: "/listings", label: "My listings", badge: actionCount },
+        ]
+      : []),
   ];
 
   async function signOut() {

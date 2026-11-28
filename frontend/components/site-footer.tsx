@@ -6,7 +6,7 @@ export function SiteFooter() {
         <a className="underline underline-offset-2" href="https://list.essentialmeds.org" target="_blank" rel="noreferrer">
           list.essentialmeds.org
         </a>{" "}
-        (CC BY 3.0 IGO). Sawa is not affiliated with or endorsed by WHO.
+        (CC BY 3.0 IGO).
       </div>
     </footer>
   );

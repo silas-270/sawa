@@ -1,20 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
 import { buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import { notifyDataChanged, useSession } from "@/lib/sawa/hooks";
-import { ForYou } from "./for-you";
+import { useSession } from "@/lib/sawa/hooks";
 import { OfferBrowser } from "./offer-browser";
 
+/** Start page: only the list of available medicines (+ a one-line intro when logged out). */
 export function Home() {
   const { signedIn, loading } = useSession();
-  const [refreshKey, setRefreshKey] = useState(0);
-  const bump = () => {
-    setRefreshKey((k) => k + 1);
-    notifyDataChanged();
-  };
 
   return (
     <div className="grid gap-10">
@@ -30,9 +24,7 @@ export function Home() {
         </section>
       )}
 
-      {signedIn && <ForYou refreshKey={refreshKey} onChange={bump} />}
-
-      <OfferBrowser key={String(signedIn)} signedIn={signedIn} onRequested={bump} />
+      <OfferBrowser key={String(signedIn)} signedIn={signedIn} onRequested={() => {}} />
     </div>
   );
 }

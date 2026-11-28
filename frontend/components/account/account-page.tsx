@@ -8,7 +8,7 @@ import { RequireLogin } from "@/components/require-login";
 import { api } from "@/lib/sawa/client";
 import { errorMessage, useLoader } from "@/lib/sawa/hooks";
 import { ownerTypeLabel } from "@/lib/sawa/format";
-import type { Facility, OwnerType } from "@/lib/sawa/api";
+import type { MyFacility, OwnerType } from "@/lib/sawa/api";
 
 const card = "grid gap-4 rounded-xl border bg-card p-5";
 
@@ -41,7 +41,7 @@ function Status({ msg }: { msg: { ok: boolean; text: string } | null }) {
   return <p role={msg.ok ? "status" : "alert"} className={`text-sm ${msg.ok ? "text-emerald-800" : "text-destructive"}`}>{msg.text}</p>;
 }
 
-function FacilityForm({ facility }: { facility: Facility }) {
+function FacilityForm({ facility }: { facility: MyFacility }) {
   const [lat, setLat] = useState(facility.lat?.toString() ?? "");
   const [lng, setLng] = useState(facility.lng?.toString() ?? "");
   const [busy, setBusy] = useState(false);

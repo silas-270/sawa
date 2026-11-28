@@ -34,7 +34,11 @@ export type FacilitySignup = {
   contact_mail?: string // defaults to the login email
   organisation_name?: string
 }
-export type FacilityUpdate = Omit<TablesUpdate<'facilities'>, 'id' | 'created_at'>
+export type FacilityUpdate = Omit<TablesUpdate<'facilities'>, 'id' | 'created_at'> & { contact_mail?: string | null }
+/** My own facility incl. my (private) contact email. */
+export type MyFacility = Facility & { contact_mail: string | null }
+/** A partner facility; contact_mail is only filled when I'm allowed to see it (see AGENTS.md). */
+export type PartnerFacility = Facility & { contact_mail: string | null }
 
 export type NewOffer = Omit<TablesInsert<'offers'>, 'id' | 'facility_id' | 'created_at' | 'status'>
 export type OfferUpdate = Omit<TablesUpdate<'offers'>, 'id' | 'facility_id' | 'created_at'>
@@ -65,9 +69,16 @@ export type FeedItem = {
 }
 
 export type MatchWithDetails = Match & {
-  offer: Offer & { facility: Facility }
-  demand: Demand & { facility: Facility }
+  offer: Offer & { facility: PartnerFacility }
+  demand: Demand & { facility: PartnerFacility }
   product: Product
+}
+
+/** A match from my point of view. */
+export type InboxItem = MatchWithDetails & {
+  role: 'donor' | 'recipient' // donor = I give (my offer), recipient = I receive (my demand)
+  partner: PartnerFacility // the other facility
+  sentByMe: boolean
 }
 
 export type BrowseSort = 'expiry' | 'distance' | 'quantity'
@@ -93,18 +104,24 @@ export type BrowseItem = {
   distance_km: number | null // null when logged out or coordinates missing
 }
 
-/** Open matches split by "do I have to do something?". */
 export type Inbox = {
-  /** Someone requested/offered → accept or decline; or accepted and I'm the recipient → confirm receipt. */
-  actionNeeded: (MatchWithDetails & { action: 'respond' | 'confirm_receipt'; role: 'donor' | 'recipient' })[]
-  /** Waiting for the other side. */
-  waiting: (MatchWithDetails & { role: 'donor' | 'recipient' })[]
+  /** Someone reached out to me → read message, accept or decline. */
+  received: InboxItem[]
+  /** I reached out → waiting for their answer. */
+  sent: InboxItem[]
+  /** Accepted → hand over; recipient confirms receipt. Both see each other's email. */
+  active: InboxItem[]
+  /** Completed, declined or cancelled. */
+  history: InboxItem[]
+  /** Number of items that need my action (received + active where I confirm receipt). */
+  actionCount: number
 }
 
-export type ListingStats = { matchCount: number; openMatches: number }
+/** Matching counterpart listings for one of my listings (from the feed). */
+export type ListingMatches = { matches: FeedItem[] }
 export type MyListings = {
-  offers: (OfferWithDetails & ListingStats)[]
-  demands: (DemandWithProduct & ListingStats)[]
+  offers: (OfferWithDetails & ListingMatches)[]
+  demands: (DemandWithProduct & ListingMatches)[]
 }
 
 // ─── Helpers ────────────────────────────────────────────────────────────
@@ -154,14 +171,22 @@ export function createSawaApi(supabase: SupabaseClient<Database>) {
       if (error) throw error
     },
 
-    async getMyFacility(): Promise<Facility> {
+    async getMyFacility(): Promise<MyFacility> {
       const id = await myId()
-      return unwrap(await supabase.from('facilities').select('*').eq('id', id).single())
+      const row = unwrap(
+        await supabase.from('facilities').select('*, contact:facility_contacts(contact_mail)').eq('id', id).single(),
+      ) as unknown as Facility & { contact: { contact_mail: string | null } | null }
+      const { contact, ...facility } = row
+      return { ...facility, contact_mail: contact?.contact_mail ?? null }
     },
 
-    async updateMyFacility(patch: FacilityUpdate): Promise<Facility> {
+    async updateMyFacility({ contact_mail, ...patch }: FacilityUpdate): Promise<MyFacility> {
       const id = await myId()
-      return unwrap(await supabase.from('facilities').update(patch).eq('id', id).select().single())
+      if (Object.keys(patch).length) unwrap(await supabase.from('facilities').update(patch).eq('id', id))
+      if (contact_mail !== undefined) {
+        unwrap(await supabase.from('facility_contacts').upsert({ facility_id: id, contact_mail }))
+      }
+      return api.getMyFacility()
     },
 
     /** Change login email / password. */
@@ -243,17 +268,17 @@ export function createSawaApi(supabase: SupabaseClient<Database>) {
     },
 
     // ── Matches: propose → accept/reject → complete (or cancel) ───────
-    /** Either side may propose. quantity defaults to min(offer, demand). */
-    async proposeMatch(offerId: string, demandId: string, quantity?: number): Promise<Match> {
-      return unwrap(await supabase.rpc('propose_match', { p_offer_id: offerId, p_demand_id: demandId, p_quantity: quantity }))
+    /** "Reach out" for a feed match (either side). quantity defaults to min(offer, demand). */
+    async proposeMatch(offerId: string, demandId: string, quantity?: number, message?: string): Promise<Match> {
+      return unwrap(await supabase.rpc('propose_match', { p_offer_id: offerId, p_demand_id: demandId, p_quantity: quantity, p_message: message }))
     },
-    /** Only the counterparty (not the proposer). */
-    async acceptMatch(matchId: string): Promise<Match> {
-      return unwrap(await supabase.rpc('transition_match', { p_match_id: matchId, p_status: 'accepted' }))
+    /** Only the counterparty (not the proposer). Optional short reply. */
+    async acceptMatch(matchId: string, reply?: string): Promise<Match> {
+      return unwrap(await supabase.rpc('transition_match', { p_match_id: matchId, p_status: 'accepted', p_reply: reply }))
     },
-    /** Only the counterparty (not the proposer). */
-    async rejectMatch(matchId: string): Promise<Match> {
-      return unwrap(await supabase.rpc('transition_match', { p_match_id: matchId, p_status: 'rejected' }))
+    /** Only the counterparty (not the proposer). Optional short reply. */
+    async rejectMatch(matchId: string, reply?: string): Promise<Match> {
+      return unwrap(await supabase.rpc('transition_match', { p_match_id: matchId, p_status: 'rejected', p_reply: reply }))
     },
     /** Either side, while proposed or accepted. */
     async cancelMatch(matchId: string): Promise<Match> {
@@ -267,49 +292,56 @@ export function createSawaApi(supabase: SupabaseClient<Database>) {
     async myMatches(status?: MatchStatus[]): Promise<MatchWithDetails[]> {
       let q = supabase
         .from('matches')
-        .select('*, offer:offers!inner(*, facility:facilities!inner(*), product:products!inner(*)), demand:demands!inner(*, facility:facilities!inner(*))')
+        .select(
+          '*, offer:offers!inner(*, facility:facilities!inner(*, contact:facility_contacts(contact_mail)), product:products!inner(*)), demand:demands!inner(*, facility:facilities!inner(*, contact:facility_contacts(contact_mail)))',
+        )
         .order('updated_at', { ascending: false })
       if (status?.length) q = q.in('status', status)
-      const rows = unwrap(await q) as unknown as (Match & { offer: Offer & { facility: Facility; product: Product }; demand: Demand & { facility: Facility } })[]
-      return rows.map(({ offer: { product, ...offer }, ...rest }) => ({ ...rest, offer, product }))
+      type RawFacility = Facility & { contact: { contact_mail: string | null } | null }
+      const flat = ({ contact, ...f }: RawFacility): PartnerFacility => ({ ...f, contact_mail: contact?.contact_mail ?? null })
+      const rows = unwrap(await q) as unknown as (Match & {
+        offer: Offer & { facility: RawFacility; product: Product }
+        demand: Demand & { facility: RawFacility }
+      })[]
+      return rows.map(({ offer: { product, facility: of, ...offer }, demand: { facility: df, ...demand }, ...rest }) => ({
+        ...rest,
+        offer: { ...offer, facility: flat(of) },
+        demand: { ...demand, facility: flat(df) },
+        product,
+      }))
     },
 
-    /** Request an offer straight from the list – creates/reuses my demand and proposes the match. */
-    async requestOffer(offerId: string, quantity?: number): Promise<Match> {
-      return unwrap(await supabase.rpc('request_offer', { p_offer_id: offerId, p_quantity: quantity }))
+    /** "Reach out" from the offer list – creates/reuses my demand and sends the request with a message. */
+    async requestOffer(offerId: string, quantity?: number, message?: string): Promise<Match> {
+      return unwrap(await supabase.rpc('request_offer', { p_offer_id: offerId, p_quantity: quantity, p_message: message }))
     },
 
-    /** Open matches, split into "needs my action" and "waiting for the other side". */
+    /** All my matches, sorted into inbox sections. */
     async getInbox(): Promise<Inbox> {
-      const [me, open] = await Promise.all([myId(), api.myMatches(['proposed', 'accepted'])])
-      const inbox: Inbox = { actionNeeded: [], waiting: [] }
-      for (const m of open) {
+      const [me, all] = await Promise.all([myId(), api.myMatches()])
+      const inbox: Inbox = { received: [], sent: [], active: [], history: [], actionCount: 0 }
+      for (const m of all) {
         const role = m.demand.facility_id === me ? 'recipient' : 'donor'
-        if (m.status === 'proposed' && m.proposed_by !== me) inbox.actionNeeded.push({ ...m, role, action: 'respond' })
-        else if (m.status === 'accepted' && role === 'recipient') inbox.actionNeeded.push({ ...m, role, action: 'confirm_receipt' })
-        else inbox.waiting.push({ ...m, role })
+        const item: InboxItem = {
+          ...m,
+          role,
+          partner: role === 'recipient' ? m.offer.facility : m.demand.facility,
+          sentByMe: m.proposed_by === me,
+        }
+        if (m.status === 'proposed') (item.sentByMe ? inbox.sent : inbox.received).push(item)
+        else if (m.status === 'accepted') inbox.active.push(item)
+        else inbox.history.push(item)
       }
+      inbox.actionCount = inbox.received.length + inbox.active.filter((m) => m.role === 'recipient').length
       return inbox
     },
 
-    /** Feed items without an open match yet (those show up in the inbox instead). */
-    async getSuggestions(n = 20): Promise<FeedItem[]> {
-      return (await api.getFeed(100)).filter((f) => !f.match).slice(0, n)
-    },
-
-    /** My active offers & demands with match statistics. */
+    /** My offers & demands, each with the matching listings of other clinics (from the feed). */
     async myListings(): Promise<MyListings> {
-      const [offers, demands, feed, open] = await Promise.all([
-        api.myOffers(), api.myDemands(), api.getFeed(100), api.myMatches(['proposed', 'accepted']),
-      ])
-      const count = (ids: string[]) => ids.reduce<Record<string, number>>((a, id) => ((a[id] = (a[id] ?? 0) + 1), a), {})
-      const feedOffers = count(feed.map((f) => f.offer.id))
-      const feedDemands = count(feed.map((f) => f.demand.id))
-      const openOffers = count(open.map((m) => m.offer_id))
-      const openDemands = count(open.map((m) => m.demand_id))
+      const [offers, demands, feed] = await Promise.all([api.myOffers(), api.myDemands(), api.getFeed(100)])
       return {
-        offers: offers.map((o) => ({ ...o, matchCount: feedOffers[o.id] ?? 0, openMatches: openOffers[o.id] ?? 0 })),
-        demands: demands.map((d) => ({ ...d, matchCount: feedDemands[d.id] ?? 0, openMatches: openDemands[d.id] ?? 0 })),
+        offers: offers.map((o) => ({ ...o, matches: feed.filter((f) => f.offer.id === o.id) })),
+        demands: demands.map((d) => ({ ...d, matches: feed.filter((f) => f.demand.id === d.id) })),
       }
     },
 
