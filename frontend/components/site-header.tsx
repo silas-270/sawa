@@ -2,7 +2,6 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
 import { CaretDown, SignOut, UserCircle } from "@phosphor-icons/react";
 import { buttonVariants } from "@/components/ui/button";
 import {
@@ -13,13 +12,13 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { AuthLinks } from "@/components/auth-links";
+import { HeaderDoodles } from "@/components/header-doodles";
 import { ClinicPhoto } from "@/components/clinic-photo";
 import { SawaLogo } from "@/components/logo";
 import { Skeleton } from "@/components/states";
 import { cn } from "@/lib/utils";
 import { api } from "@/lib/sawa/client";
-import { useDataVersion, useLoader, useSession } from "@/lib/sawa/hooks";
-import { SEEN_EVENT, unreadTotal } from "@/lib/sawa/seen";
+import { useSession } from "@/lib/sawa/hooks";
 
 // The pill nav buttons from the original design (two-tone fill, slight tilt on hover) – keep this styling.
 const pillClass =
@@ -29,25 +28,15 @@ export function SiteHeader() {
   const pathname = usePathname();
   const router = useRouter();
   const { signedIn, facility, loading } = useSession();
-  const version = useDataVersion();
-  const listings = useLoader(() => (signedIn ? api.myListings() : Promise.resolve(null)), [signedIn, pathname, version]);
-  const [, setSeenVersion] = useState(0);
-  useEffect(() => {
-    const h = () => setSeenVersion((v) => v + 1);
-    window.addEventListener(SEEN_EVENT, h);
-    return () => window.removeEventListener(SEEN_EVENT, h);
-  }, []);
-  const active = listings.data ? [...listings.data.offers, ...listings.data.demands].filter((l) => l.status === "active") : [];
-  const actionCount = facility ? unreadTotal(facility.id, active) : 0;
   const clinicName = facility?.name ?? "My clinic";
   const onAccount = pathname.startsWith("/account");
 
   const nav = [
-    { href: "/browse", label: "Browse", badge: 0 },
+    { href: "/browse", label: "Browse" },
     ...(signedIn
       ? [
-          { href: "/listings", label: "Listings", badge: actionCount },
-          { href: "/inventory", label: "Inventory", badge: 0 },
+          { href: "/listings", label: "Listings" },
+          { href: "/inventory", label: "Inventory" },
         ]
       : []),
   ];
@@ -58,7 +47,8 @@ export function SiteHeader() {
   }
 
   return (
-    <header className="shrink-0 border-b bg-card">
+    <header className="relative isolate shrink-0 overflow-hidden border-b bg-card">
+      <HeaderDoodles pathname={pathname} className="absolute inset-x-0 top-1/2 -z-10 -translate-y-1/2" />
       <div className="mx-auto flex max-w-5xl flex-wrap items-center gap-x-8 gap-y-2 px-5 py-3.5 sm:px-8">
         <Link href="/" aria-label="Sawa" className="-ml-1 rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring">
           <SawaLogo />
@@ -72,20 +62,6 @@ export function SiteHeader() {
               className={cn(buttonVariants({ variant: "ghost" }), pillClass)}
             >
               {item.label}
-              {item.badge > 0 && (
-                <>
-                  <span className="sr-only">, {item.badge} new</span>
-                  <span aria-hidden="true" className="grid place-items-center tabular-nums">
-                    <span className="flex gap-1.5 tabular-nums [grid-area:1/1] group-hover/button:invisible">
-                      <span>·</span>
-                      {item.badge}
-                    </span>
-                    <span className="invisible rounded-full bg-(--brand) px-1.5 text-xs text-white tabular-nums [grid-area:1/1] group-hover/button:visible">
-                      {item.badge}
-                    </span>
-                  </span>
-                </>
-              )}
             </Link>
           ))}
         </nav>

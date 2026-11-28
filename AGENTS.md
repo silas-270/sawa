@@ -23,7 +23,7 @@ Hackathon-MVP: Medizinische Einrichtungen bieten **überschüssige Medikamente**
 | `/sign-up` (+ `/sign-up/map` im iframe, `/sign-up/confirm` für den Mail-Link) | Registrierung; Standort per Karten-Pin im Modal (`LocationField` → iframe `/sign-up/map?lat=&lng=`, OpenStreetMap/Leaflet, optional Google Maps) – keine Koordinaten-Eingabe | – |
 | Login | **noch keine Seite** – „Log in“ ist deaktiviert (`LOGIN_HREF = null` in `lib/sawa/client.ts`) | – |
 
-Header: Logo (`components/logo.tsx`) + Pill-Nav (*Browse*, *Listings* mit Anzahl = Summe der ungelesenen Neuigkeiten, s. u.; normal als „Listings · 3“, bei Hover als grünes Badge) + rechts *Log in*/*Register clinic* bzw. Klinikname-Menü (*Account*, *Log out*). Footer: WHO-eEML-Quellenangabe + Foto-Credits (beides Pflicht). Layout-Logik in `components/app-shell.tsx`.
+Header: Logo (`components/logo.tsx`) + Pill-Nav (*Browse*, *Listings*, *Inventory*; ohne Zähler) + rechts *Log in*/*Register clinic* bzw. Klinikname-Menü (*Account*, *Log out*). Footer: WHO-eEML-Quellenangabe + Foto-Credits (beides Pflicht). Layout-Logik in `components/app-shell.tsx`. Hinter dem ganzen Header (auch hinter den Pills) liegen blasse Strichzeichnungen je Seite (`components/header-doodles.tsx`: Browse = Mikroskope, Listings = Sprechblasen/Brief, Inventory = Pillen/Flasche/Blister) – eine Farbe (`--stone`), Kachel in CSS-px horizontal wiederholt, Header schneidet Überstand ab.
 
 **Kontakt-Flow:** Nur die **erste** Kontaktaufnahme hat ein Textfeld (`matches.message`). Danach läuft alles per Mail (`mailto:`-Button). Die Kontakt-Mail liegt in `facility_contacts` und ist per RLS nur sichtbar für: die Klinik, die mich kontaktiert hat, und Partner nach *Accept*.
 
@@ -50,7 +50,7 @@ frontend/                # Next.js 16 + shadcn (base-ui) – eigene Regeln: fron
     client.ts            # DER Browser-Client + `api` + Auth-Routen (SIGN_UP_HREF, LOGIN_HREF)
     hooks.ts             # useSession, useLoader, useDebounced, notifyDataChanged/useDataVersion
     format.ts            # Mengen, Ablaufdatum, km, Labels, Match-Begründungen
-    seen.ts              # Gelesen-Status je Listing (localStorage) → orange Kreise + Header-Badge
+    seen.ts              # Gelesen-Status je Listing (localStorage) → orange Kreise
     api.ts               # typisierter API-Wrapper (createSawaApi) ← Komponenten nutzen NUR das
     database.types.ts    # generierte TS-Typen (beim Schema-Update hierhin neu generieren)
 backend/
@@ -63,7 +63,7 @@ backend/
 
 - Karte = ein Listing: Kachel links mit dem Piktogramm der Darreichungsform, getönt nach Dringlichkeit (Need: rot/ocker/grau) bzw. Ablauf (Surplus: grün, ocker wenn bald ablaufend) · fetter Medikamentenname (nur `attributes.medicine`, voller Name im Tooltip) · Icon vor der Menge (Hand blau = Need, Hand-Herz grün = Surplus) · rechts Button „x matches“ mit Klinikfotos. **Immer zugeklappt** beim Laden.
 - Aufgeklappt: eine Zeile je Klinik. Menge als `angefragt/meine Menge` (bei bloßen Matches: max. möglich), grün ≥ 80 %, amber ≥ 50 %, rot < 50 %. Aktionen je Zustand: *Reach out* · *Decline*/*Accept* · *Received* (nur Empfänger) + *Cancel* · *Withdraw*. Erste Nachricht als Box darunter.
-- **Neuigkeiten** (neue Nachricht, neues Match, Anfrage angenommen) → oranger Kreis mit Anzahl am Matches-Button; Klick darauf = gelesen. Gespeichert in `localStorage` je Facility (`lib/sawa/seen.ts`, nur pro Gerät). Beim allerersten Besuch zählen nur Nachrichten/Zusagen, nicht alle bestehenden Matches. Header-Badge = Summe aller Kreise.
+- **Neuigkeiten** (neue Nachricht, neues Match, Anfrage angenommen) → oranger Kreis mit Anzahl am Matches-Button; Klick darauf = gelesen. Gespeichert in `localStorage` je Facility (`lib/sawa/seen.ts`, nur pro Gerät). Beim allerersten Besuch zählen nur Nachrichten/Zusagen, nicht alle bestehenden Matches.
 - Sortierung „Relevance“: Neues zuerst → offene Anfragen → Dringlichkeit bzw. Ablauf → neueste.
 
 ### Design
@@ -90,9 +90,9 @@ const { signedIn, facility } = useSession()   // re-rendert bei Login/Logout
 const feed = useLoader(() => api.getFeed(10), [])
 ```
 
-Daten werden **client-seitig** geladen (Pages sind dünne Server-Components, die eine Client-Komponente rendern) – vermeidet `cacheComponents`/Suspense-Fallstricke mit userspezifischen Daten. `createSawaApi` nimmt auch einen `createServerClient` aus `@supabase/ssr`, falls später Server-Rendering nötig ist. Nach Änderungen an Matches/Listings `notifyDataChanged()` aufrufen (aktualisiert das Header-Badge).
+Daten werden **client-seitig** geladen (Pages sind dünne Server-Components, die eine Client-Komponente rendern) – vermeidet `cacheComponents`/Suspense-Fallstricke mit userspezifischen Daten. `createSawaApi` nimmt auch einen `createServerClient` aus `@supabase/ssr`, falls später Server-Rendering nötig ist. Nach Änderungen an Matches/Listings `notifyDataChanged()` aufrufen (lädt *Listings* neu).
 
-**Live-Updates:** `useLiveUpdates()` (einmal in `AppShell`) abonniert eingeloggt per Supabase Realtime (`postgres_changes`, RLS-gefiltert) `matches`/`offers`/`demands` und ruft gebündelt (400 ms) `notifyDataChanged()` auf – ebenso beim Zurückkehren in den Tab. *Listings* + Header-Badge laden dann neu. Browse (`/`) lädt bewusst nicht automatisch neu (würde „Load more“ zurücksetzen).
+**Live-Updates:** `useLiveUpdates()` (einmal in `AppShell`) abonniert eingeloggt per Supabase Realtime (`postgres_changes`, RLS-gefiltert) `matches`/`offers`/`demands` und ruft gebündelt (400 ms) `notifyDataChanged()` auf – ebenso beim Zurückkehren in den Tab. *Listings* lädt dann neu. Browse (`/`) lädt bewusst nicht automatisch neu (würde „Load more“ zurücksetzen).
 
 ### API (`frontend/lib/sawa/api.ts`)
 
@@ -183,7 +183,7 @@ proposed ──accept──▶ accepted ──complete──▶ completed  (Meng
 
 7 Offers, 6 Demands mit **echten Produkten** aus dem WHO-eEML-Import (Voraussetzung: Importer lief). Erneutes Ausführen löscht alle `@demo.sawa.app`-Accounts samt Daten – gut zum Zurücksetzen nach einer Demo.
 
-**Demo-Story:** als Talatona → *Listings* → unter „Amoxicillin“ bei São Lucas *Reach out* + Nachricht → als São Lucas: Badge an *Listings*, Nachricht aufklappen → *Accept* / *Email* → als Talatona *Confirm receipt* → Gesuch erledigt.
+**Demo-Story:** als Talatona → *Listings* → unter „Amoxicillin“ bei São Lucas *Reach out* + Nachricht → als São Lucas: oranger Kreis am Listing, Nachricht aufklappen → *Accept* / *Email* → als Talatona *Confirm receipt* → Gesuch erledigt.
 
 ## Offen / Ideen
 
