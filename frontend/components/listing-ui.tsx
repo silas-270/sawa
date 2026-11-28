@@ -102,6 +102,6 @@ export function SortSelect<T extends string>({ value, options, onChange }: { val
 }
 
 /** Clinic photo (initials if none) in the three legacy sizes – used by the clinic profile and account page. */
-export function ClinicAvatar({ id, name, small, large }: { id: string; name: string; small?: boolean; large?: boolean }) {
-  return <ClinicPhoto id={id} name={name} size={small ? 24 : large ? 56 : 36} ring={small} />;
+export function ClinicAvatar({ name, photo, small, large }: { name: string; photo?: string | null; small?: boolean; large?: boolean }) {
+  return <ClinicPhoto name={name} photo={photo} size={small ? 24 : large ? 56 : 36} ring={small} />;
 }

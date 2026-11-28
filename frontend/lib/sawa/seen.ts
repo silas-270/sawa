@@ -1,10 +1,13 @@
 // "Read" state for Listings – which matches/contacts per listing the user has already looked at.
-// Stored in localStorage per facility (per device; good enough for the MVP, no DB table needed).
+// Stored in the DB per facility (table facility_seen, via `api`), so it is the same on every device.
+// A module cache keeps the sync helpers below working; `syncSeen()` fills it once per page load.
+import { api } from "./client";
 import type { ListingContact } from "./api";
 
-type SeenStore = Record<string, string[]>; // listingId → seen signatures
+export type SeenStore = Record<string, string[]>; // listingId → seen signatures
 
-const storageKey = (facilityId: string) => `sawa:seen:${facilityId}`;
+/** facilityId → store; `null` = facility never opened Listings (no baseline yet). */
+const cache = new Map<string, SeenStore | null>();
 
 /** What counts as news for one contact – `null` if nothing to notice (e.g. my own request). */
 function signature(c: ListingContact): string | null {
@@ -16,24 +19,31 @@ function signature(c: ListingContact): string | null {
 
 const signatures = (contacts: ListingContact[]) => contacts.map(signature).filter((s): s is string => s !== null);
 
-/** Snapshot of the store, or `null` if this facility never opened the page (no baseline yet). */
+/** Cached snapshot (after `syncSeen`), or `null` if there is none yet. */
 export function loadSeen(facilityId: string): SeenStore | null {
-  if (typeof window === "undefined") return null;
-  try {
-    const raw = window.localStorage.getItem(storageKey(facilityId));
-    return raw ? (JSON.parse(raw) as SeenStore) : null;
-  } catch {
-    return null;
+  return cache.get(facilityId) ?? null;
+}
+
+/**
+ * Loads the read state from the DB and stores a baseline on the very first visit.
+ * Resolves to the snapshot BEFORE the baseline (`null` on the first visit), which is what
+ * `newsFor` expects: on the first visit only messages/acceptances count.
+ */
+export async function syncSeen(facilityId: string, listings: { id: string; contacts: ListingContact[] }[]): Promise<SeenStore | null> {
+  const before = await api.getSeen();
+  if (before) {
+    cache.set(facilityId, before);
+    return before;
   }
+  const baseline: SeenStore = {};
+  for (const l of listings) baseline[l.id] = signatures(l.contacts).filter((s) => s.endsWith(":possible"));
+  cache.set(facilityId, await api.ensureSeenBaseline(baseline));
+  window.dispatchEvent(new Event(SEEN_EVENT));
+  return null;
 }
 
 /** Fired whenever the read state changes (header badge listens). */
 export const SEEN_EVENT = "sawa:seen";
-
-function save(facilityId: string, store: SeenStore) {
-  try { window.localStorage.setItem(storageKey(facilityId), JSON.stringify(store)); } catch { /* storage full/blocked */ }
-  window.dispatchEvent(new Event(SEEN_EVENT));
-}
 
 /** Total unread items across listings, against the CURRENT read state (header badge = sum of the orange circles). */
 export function unreadTotal(facilityId: string, listings: { id: string; contacts: ListingContact[] }[]): number {
@@ -61,17 +71,10 @@ export function newsFor(snapshot: SeenStore | null, listingId: string, contacts:
   return news;
 }
 
-/** Mark everything currently in this listing as read. */
+/** Mark everything currently in this listing as read (cache right away, DB in the background). */
 export function markSeen(facilityId: string, listingId: string, contacts: ListingContact[]) {
-  const store = loadSeen(facilityId) ?? {};
-  store[listingId] = signatures(contacts);
-  save(facilityId, store);
-}
-
-/** First visit: remember existing matches as already known, so only real changes show up later. */
-export function ensureBaseline(facilityId: string, listings: { id: string; contacts: ListingContact[] }[]) {
-  if (loadSeen(facilityId) !== null) return;
-  const store: SeenStore = {};
-  for (const l of listings) store[l.id] = signatures(l.contacts).filter((s) => s.endsWith(":possible"));
-  save(facilityId, store);
+  const sigs = signatures(contacts);
+  cache.set(facilityId, { ...(cache.get(facilityId) ?? {}), [listingId]: sigs });
+  window.dispatchEvent(new Event(SEEN_EVENT));
+  api.markSeen(listingId, sigs).catch(() => { /* not critical – shows up as unread again next time */ });
 }

@@ -77,7 +77,7 @@ function OfferDetail({ item, signedIn, onRequested }: { item: BrowseItem; signed
       </div>
 
       <div className="flex items-center gap-3">
-        <ClinicPhoto id={facility.id} name={facility.name} size={44} shape="tile" />
+        <ClinicPhoto name={facility.name} photo={facility.photo_url} size={44} shape="tile" />
         <div className="grid min-w-0 gap-0.5">
           <ClinicName facility={facility} className="truncate text-[15px]" />
           <p className="flex items-center gap-1 text-xs text-muted-foreground">

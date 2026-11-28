@@ -5,7 +5,7 @@
  * expandable contact rows with the match actions, and the closed listings as History.
  */
 
-import { Children, useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
+import { Children, useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { CaretDown, ChatCircleDots, Check, EnvelopeSimple, PencilSimple, Plus } from "@phosphor-icons/react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -20,7 +20,7 @@ import { api } from "@/lib/sawa/client";
 import { errorMessage, notifyDataChanged, useDataVersion, useLoader, useSession } from "@/lib/sawa/hooks";
 import { expiresSoon, expiryText, km, qty, urgencyLabel } from "@/lib/sawa/format";
 import type { ContactState, FeedItem, ListingContact, MyListings, Urgency } from "@/lib/sawa/api";
-import { ensureBaseline, loadSeen, markSeen, newsFor, type News } from "@/lib/sawa/seen";
+import { markSeen, newsFor, syncSeen, type News, type SeenStore } from "@/lib/sawa/seen";
 import { BigQuantity, CountPill, FormTile, NeedIcon, primary, ProductName, secondary, SortSelect, SurplusIcon, type ListingProduct, type Tone } from "@/components/listing-ui";
 import { ClinicPhoto } from "@/components/clinic-photo";
 
@@ -77,10 +77,18 @@ function ListingList({ data, reload, onCreate }: { data: ReturnType<typeof useLo
   const [surplusSort, setSurplusSort] = useState<SurplusSort>("relevance");
 
   const facilityId = data.data ? (data.data.offers[0]?.facility_id ?? data.data.demands[0]?.facility_id ?? null) : null;
-  const seenSnapshot = useMemo(() => (facilityId ? loadSeen(facilityId) : null), [facilityId]);
+  // Read state from the DB, loaded once per facility (fixed snapshot for this visit).
+  // `undefined` = still loading → no orange circles yet instead of a flash of false news.
+  const [seen, setSeen] = useState<{ facilityId: string; snapshot: SeenStore | null } | undefined>();
+  const seenLoaded = seen?.facilityId === facilityId;
   useEffect(() => {
-    if (facilityId && data.data) ensureBaseline(facilityId, [...data.data.offers, ...data.data.demands]);
-  }, [facilityId, data.data]);
+    if (!facilityId || !data.data || seenLoaded) return;
+    let live = true;
+    syncSeen(facilityId, [...data.data.offers, ...data.data.demands])
+      .then((snapshot) => { if (live) setSeen({ facilityId, snapshot }); })
+      .catch(() => { if (live) setSeen({ facilityId, snapshot: null }); });
+    return () => { live = false; };
+  }, [facilityId, data.data, seenLoaded]);
 
   if (data.error && !data.data) return <ErrorState message={data.error} onRetry={data.reload} />;
   if (!data.data) return <ListingsSkeleton />;
@@ -89,7 +97,7 @@ function ListingList({ data, reload, onCreate }: { data: ReturnType<typeof useLo
   const activeDemands = demands.filter((d) => d.status === "active");
   const closed = [...offers.filter((o) => o.status === "closed"), ...demands.filter((d) => d.status === "closed")];
 
-  const news = (l: { id: string; contacts: ListingContact[] }) => newsFor(seenSnapshot, l.id, l.contacts);
+  const news = (l: { id: string; contacts: ListingContact[] }) => (seen && seenLoaded ? newsFor(seen.snapshot, l.id, l.contacts) : []);
   const read = (l: { id: string; contacts: ListingContact[] }) => () => { if (facilityId) markSeen(facilityId, l.id, l.contacts); };
 
   if (!offers.length && !demands.length) {
@@ -374,7 +382,7 @@ function ListingCard({
                 )}
               >
                 <span aria-hidden="true" className="flex -space-x-2">
-                  {contacts.slice(0, 3).map((c) => <ClinicPhoto key={c.key} id={c.partner.id} name={c.partner.name} size={24} ring />)}
+                  {contacts.slice(0, 3).map((c) => <ClinicPhoto key={c.key} name={c.partner.name} photo={c.partner.photo_url} size={24} ring />)}
                 </span>
                 {matchesLabel}
                 <CaretDown weight="bold" aria-hidden="true" className={cn("size-4 text-muted-foreground transition-transform max-sm:ml-auto", expanded && "rotate-180")} />
@@ -613,7 +621,7 @@ function ContactRow({ c, unit, myQuantity, onChange, onContact }: { c: ListingCo
   return (
     <li className={cn("grid gap-2 px-4 py-3", c.state === "incoming" && "bg-(--ochre-tint)/40")}>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-        <ClinicPhoto id={c.partner.id} name={c.partner.name} size={40} shape="tile" />
+        <ClinicPhoto name={c.partner.name} photo={c.partner.photo_url} size={40} shape="tile" />
         <div className="min-w-0 flex-1 max-sm:basis-[calc(100%-3.25rem)]">
           <p className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
             <ClinicName facility={c.partner} className="truncate text-sm" />

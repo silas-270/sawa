@@ -77,13 +77,13 @@ export function SiteHeader() {
                   "hover:bg-(--brand-tint) data-popup-open:bg-(--brand-tint) data-current:bg-(--brand-tint)",
                 )}
               >
-                {facility && <ClinicPhoto id={facility.id} name={clinicName} size={32} />}
+                {facility && <ClinicPhoto name={clinicName} photo={facility.photo_url} size={32} />}
                 <span className="sr-only">{clinicName}, account menu</span>
                 <CaretDown weight="bold" aria-hidden="true" className="size-4 motion-safe:transition-transform group-data-popup-open:rotate-180" />
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="w-64">
                 <div className="flex items-center gap-2.5 px-2 py-1.5">
-                  {facility && <ClinicPhoto id={facility.id} name={clinicName} size={36} shape="tile" />}
+                  {facility && <ClinicPhoto name={clinicName} photo={facility.photo_url} size={36} shape="tile" />}
                   <div className="min-w-0">
                     <p className="truncate text-sm font-medium text-foreground" title={clinicName}>{clinicName}</p>
                     {facility?.organisation_name && (

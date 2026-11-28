@@ -102,7 +102,7 @@ export type BrowseOptions = {
 }
 
 /** Public facility fields (what logged-out visitors may see). */
-export type PublicFacility = Pick<Facility, 'id' | 'name' | 'owner_type' | 'organisation_name'>
+export type PublicFacility = Pick<Facility, 'id' | 'name' | 'owner_type' | 'organisation_name' | 'photo_url'>
 
 /** One row of the public offer list. */
 export type BrowseItem = {
@@ -161,6 +161,8 @@ function unwrap<T>(res: { data: T | null; error: unknown }): T {
 const OFFER_DETAILS = '*, product:products!inner(*), facility:facilities!inner(*)'
 
 // ─── API ────────────────────────────────────────────────────────────────
+const PHOTO_BUCKET = 'clinic-photos'
+
 export function createSawaApi(supabase: SupabaseClient<Database>) {
   async function myId(): Promise<string> {
     const { data, error } = await supabase.auth.getSession()
@@ -204,6 +206,7 @@ export function createSawaApi(supabase: SupabaseClient<Database>) {
     async signUp(email: string, password: string, facility: FacilitySignup, emailRedirectTo?: string) {
       const { data, error } = await supabase.auth.signUp({ email, password, options: { data: facility, emailRedirectTo } })
       if (error) throw error
+      if (data.session) void api.syncRoutes() // facility exists now (trigger) → fetch road distances
       return data // data.session is null if email confirmation is enabled
     },
 
@@ -233,7 +236,59 @@ export function createSawaApi(supabase: SupabaseClient<Database>) {
       if (contact_mail !== undefined) {
         unwrap(await supabase.from('facility_contacts').upsert({ facility_id: id, contact_mail }))
       }
+      // moving deletes the cached routes (DB trigger) → fetch new ones in the background
+      if ('lat' in patch || 'lng' in patch) void api.syncRoutes()
       return api.getMyFacility()
+    },
+
+    /** Upload a new clinic photo (replaces the old one). Resize before, max 5 MB, jpeg/png/webp. */
+    async uploadClinicPhoto(file: Blob): Promise<MyFacility> {
+      const id = await myId()
+      const bucket = supabase.storage.from(PHOTO_BUCKET)
+      const { data: old } = await bucket.list(id)
+      const ext = file.type === 'image/png' ? 'png' : file.type === 'image/webp' ? 'webp' : 'jpg'
+      const path = `${id}/${Date.now()}.${ext}` // new name each time → no stale CDN/browser cache
+      const { error } = await bucket.upload(path, file, { contentType: file.type || 'image/jpeg', cacheControl: '31536000' })
+      if (error) throw error
+      unwrap(await supabase.from('facilities').update({ photo_url: bucket.getPublicUrl(path).data.publicUrl }).eq('id', id))
+      if (old?.length) await bucket.remove(old.map((o) => `${id}/${o.name}`))
+      return api.getMyFacility()
+    },
+
+    async removeClinicPhoto(): Promise<MyFacility> {
+      const id = await myId()
+      const bucket = supabase.storage.from(PHOTO_BUCKET)
+      unwrap(await supabase.from('facilities').update({ photo_url: null }).eq('id', id))
+      const { data: old } = await bucket.list(id)
+      if (old?.length) await bucket.remove(old.map((o) => `${id}/${o.name}`))
+      return api.getMyFacility()
+    },
+
+    /**
+     * Fetch real road distances for my facility (Edge Function `sync-routes`, only missing pairs).
+     * Called automatically after sign-up and after moving; never throws (straight line is the fallback).
+     */
+    async syncRoutes(): Promise<{ fetched: number } | null> {
+      const { data, error } = await supabase.functions.invoke('sync-routes', { body: {} })
+      return error ? null : (data as { fetched: number })
+    },
+
+    // ── Read state (orange circles in Listings) ───────────────────────
+    /** My read state, or null if I never opened Listings. */
+    async getSeen(): Promise<Record<string, string[]> | null> {
+      const id = await myId()
+      const row = unwrap(await supabase.from('facility_seen').select('store').eq('facility_id', id).maybeSingle()) as { store: unknown } | null
+      return (row?.store as Record<string, string[]> | undefined) ?? null
+    },
+
+    /** Store the baseline unless there is one already; returns the current store. */
+    async ensureSeenBaseline(store: Record<string, string[]>): Promise<Record<string, string[]>> {
+      return unwrap(await supabase.rpc('ensure_seen_baseline', { p_store: store })) as Record<string, string[]>
+    },
+
+    /** Mark one listing as read (merges into the store). */
+    async markSeen(listingId: string, signatures: string[]) {
+      unwrap(await supabase.rpc('mark_seen', { p_listing_id: listingId, p_signatures: signatures }))
     },
 
     /** Change login email / password. */

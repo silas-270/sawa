@@ -6,6 +6,13 @@ import type { Facility } from "./api";
 
 type SessionState = { loading: boolean; signedIn: boolean; facility: Facility | null };
 
+const FACILITY_EVENT = "sawa:facility";
+
+/** Call after changing my facility (name, photo, …) – every `useSession()` reloads it (e.g. the header). */
+export function notifyFacilityChanged() {
+  window.dispatchEvent(new Event(FACILITY_EVENT));
+}
+
 /** Current login state + my facility. Re-renders on login/logout. */
 export function useSession(): SessionState & { refresh: () => void } {
   const [state, setState] = useState<SessionState>({ loading: true, signedIn: false, facility: null });
@@ -23,7 +30,9 @@ export function useSession(): SessionState & { refresh: () => void } {
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- initial load from an external system
     load();
-    return api.onAuthChange(() => load());
+    window.addEventListener(FACILITY_EVENT, load);
+    const off = api.onAuthChange(() => load());
+    return () => { off(); window.removeEventListener(FACILITY_EVENT, load); };
   }, [load]);
 
   return { ...state, refresh: load };

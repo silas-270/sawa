@@ -19,7 +19,7 @@ Hackathon-MVP: Medizinische Einrichtungen bieten **überschüssige Medikamente**
 | `/browse` | Intro (ausgeloggt) · **Available medicines** (Suche, Filter, Sortierung, „Load more“) · Klick → Detail-Overlay mit *Reach out* (Menge + kurze Nachricht) | öffentlich |
 | `/listings` | *+ New listing* (Dialog, Produkt-Autovervollständigung aus dem WHO-Katalog) · *My needs* / *My surplus* als Karten (je 5 + „Show more“, Sortierung pro Abschnitt) · *History* (geschlossene Listings, aufklappbar) – Details s. „Listings“ unten | 🔒 |
 | `/inventory` | **Stock-Card-Scan** (`components/inventory-page.tsx`): Foto einer MSF-Fiche de Stock hochladen → Route `app/api/stock-cards/transcribe` (OpenAI Responses API, Schema in `lib/stock-card.ts`, braucht `OPENAI_API_KEY`) → Tabelle mit Bewegungen + Prüfhinweisen. Route prüft die Session (401 ohne Login). Noch nicht mit Listings verknüpft | 🔒 |
-| `/account` | Klinikdaten + Standort (Karten-Pin im Modal, `components/location-field.tsx`) · Login ändern · Account löschen | 🔒 |
+| `/account` | Klinikfoto (Kamera-Button am Avatar → auf 800 px verkleinert → Storage) · Klinikdaten + Standort (Karten-Pin im Modal, `components/location-field.tsx`) · Login ändern · Account löschen | 🔒 |
 | `/sign-up` (+ `/sign-up/map` im iframe, `/sign-up/confirm` für den Mail-Link) | Registrierung; Standort per Karten-Pin im Modal (`LocationField` → iframe `/sign-up/map?lat=&lng=`, OpenStreetMap/Leaflet, optional Google Maps) – keine Koordinaten-Eingabe. E-Mail-Bestätigung ist im Projekt **aus** (`mailer_autoconfirm`) → direkt eingeloggt, weiter zu `/listings`; wäre sie an, zeigt die Seite „Check your email“ | – |
 | `/login` | Login (E-Mail + Passwort, `components/auth/login-form.tsx`) · leitet nach `?next=` weiter (nur relative Pfade, `safeNext()` in `lib/sawa/redirect.ts`), sonst `/listings`; eingeloggt → sofort weiter · *Forgot password?* schickt Reset-Mail | – |
 | `/reset-password` (+ `/reset-password/confirm` für den Mail-Link) | Neues Passwort setzen: Confirm-Route tauscht den PKCE-Code gegen eine Session (wie `/sign-up/confirm`), dann `updateCredentials({ password })` → `/listings`. Link muss im selben Browser geöffnet werden | – |
@@ -42,7 +42,7 @@ frontend/                # Next.js 16 + shadcn (base-ui) – eigene Regeln: fron
     offer-detail-dialog.tsx, reach-out-form.tsx, product-combobox.tsx, clinic-signup-form.tsx
     listing-ui.tsx       # Bausteine für Listing-Karten: FormTile, BigQuantity, ProductName, NeedIcon/SurplusIcon, SortSelect, CountPill, primary/secondary
     pictograms.tsx       # eigene SVG-Piktogramme je Darreichungsform + dosageForm(product)
-    clinic-photo.tsx     # <ClinicPhoto/>: Foto je Demo-Klinik (public/clinics/), sonst Initialen
+    clinic-photo.tsx     # <ClinicPhoto name photo={facility.photo_url}/>: Foto, sonst Initialen
     logo.tsx             # Sawa-Zeichen (Seelöwe, SVG in public/sawa-seal.svg) + Wortmarke
     browse/              # browse-page.tsx (Intro, Suche/Filter, Angebots-Kacheln)
     listings/            # listings-page.tsx (Karten, Kontakte, Sortierung, History), new-listing-form.tsx
@@ -54,12 +54,13 @@ frontend/                # Next.js 16 + shadcn (base-ui) – eigene Regeln: fron
     redirect.ts          # safeNext(), loginHref(next), AFTER_LOGIN (= /listings) – ohne "use client", auch in Routes
     hooks.ts             # useSession, useLoader, useDebounced, notifyDataChanged/useDataVersion
     format.ts            # Mengen, Ablaufdatum, km, Labels, Match-Begründungen
-    seen.ts              # Gelesen-Status je Listing (localStorage) → orange Kreise
+    seen.ts              # Gelesen-Status je Listing (DB-Tabelle facility_seen, Cache im Modul) → orange Kreise
     api.ts               # typisierter API-Wrapper (createSawaApi) ← Komponenten nutzen NUR das
     database.types.ts    # generierte TS-Typen (beim Schema-Update hierhin neu generieren)
 backend/
   supabase/
     migrations/          # Schema-Historie (alle bereits auf dem Projekt angewendet) – Quelle der Wahrheit
+    functions/sync-routes/ # Edge Function: echte Straßendistanzen → facility_routes
     seed.sql             # Demo-Daten inkl. Demo-Logins (wiederholbar)
 ```
 
@@ -67,7 +68,7 @@ backend/
 
 - Karte = ein Listing: Kachel links mit dem Piktogramm der Darreichungsform, getönt nach Dringlichkeit (Need: rot/ocker/grau) bzw. Ablauf (Surplus: grün, ocker wenn bald ablaufend) · fetter Medikamentenname (nur `attributes.medicine`, voller Name im Tooltip) · Icon vor der Menge (Hand blau = Need, Hand-Herz grün = Surplus) · rechts Button „x matches“ mit Klinikfotos. **Immer zugeklappt** beim Laden.
 - Aufgeklappt: eine Zeile je Klinik. Menge als `angefragt/meine Menge` (bei bloßen Matches: max. möglich), grün ≥ 80 %, amber ≥ 50 %, rot < 50 %. Aktionen je Zustand: *Reach out* · *Decline*/*Accept* · *Received* (nur Empfänger) + *Cancel* · *Withdraw*. Erste Nachricht als Box darunter.
-- **Neuigkeiten** (neue Nachricht, neues Match, Anfrage angenommen) → oranger Kreis mit Anzahl am Matches-Button; Klick darauf = gelesen. Gespeichert in `localStorage` je Facility (`lib/sawa/seen.ts`, nur pro Gerät). Beim allerersten Besuch zählen nur Nachrichten/Zusagen, nicht alle bestehenden Matches.
+- **Neuigkeiten** (neue Nachricht, neues Match, Anfrage angenommen) → oranger Kreis mit Anzahl am Matches-Button; Klick darauf = gelesen. Gespeichert in der DB (`facility_seen`: eine Zeile je Facility, `store` = `{ listingId: [Signatur, …] }`, nur über die RPCs `ensure_seen_baseline` / `mark_seen`; `lib/sawa/seen.ts`) → gleich auf allen Geräten. Der Snapshot wird einmal pro Seitenaufruf geladen; bis dahin keine Kreise. Beim allerersten Besuch zählen nur Nachrichten/Zusagen, nicht alle bestehenden Matches.
 - Sortierung „Relevance“: Neues zuerst → offene Anfragen → Dringlichkeit bzw. Ablauf → neueste.
 
 ### Design
@@ -80,7 +81,7 @@ Ruhig und professionell; Charakter kommt aus echtem Inhalt statt aus Deko.
 - **Flächen:** `card-surface` (weiß, Haarlinie, `rounded-xl`-Radius); Buttons über `primary`/`secondary` aus `listing-ui.tsx`.
 - **Icons:** generische Icons aus **Phosphor, `weight="duotone"`** (`@phosphor-icons/react`; Pfeile/Plus/Haken `bold`). Need = `Hand`, Offer/Surplus = `HandHeart` (`NeedIcon`/`SurplusIcon`). Medikamenten-spezifisch: eigene Piktogramme (`pictograms.tsx`). lucide wird nicht mehr verwendet. In Dateien ohne `"use client"` die Icons aus `@phosphor-icons/react/ssr` importieren (z. B. `static-map.tsx`).
 - **Keine festen Tailwind-Farben** (`emerald-800` …): immer die Palette-Variablen. In Server-Komponenten lassen sich `primary`/`secondary` nicht aus `listing-ui.tsx` importieren, weil das eine Client-Datei ist. Dort die Klassen kopieren (wie in `auth-links.tsx`).
-- **Fotos:** echte Fotos statt Initialen-Avatare (`ClinicPhoto`). Demo-Fotos aus Wikimedia Commons (CC BY-SA / Public Domain) → Credits im Footer pflegen. Echte Kliniken bräuchten Foto-Upload (Supabase Storage).
+- **Fotos:** echte Fotos statt Initialen-Avatare (`ClinicPhoto`, Quelle `facilities.photo_url`). Kliniken laden ihr Foto unter *Account* hoch (öffentlicher Bucket `clinic-photos`, Pfad `<facility_id>/<timestamp>.jpg`, schreiben nur in den eigenen Ordner, max. 5 MB). Demo-Kliniken zeigen auf `/clinics/…` (Wikimedia Commons, CC BY-SA / Public Domain) → Credits im Footer pflegen.
 
 ## Backend: Supabase
 
@@ -104,7 +105,8 @@ Daten werden **client-seitig** geladen (Pages sind dünne Server-Components, die
 | Bereich | Funktionen |
 |---|---|
 | Session | `getSession()`, `onAuthChange(cb)` → unsubscribe, `onDataChange(cb)` → unsubscribe (Realtime-Signal) |
-| Account | `signUp(email, pw, facility, emailRedirectTo?)`, `signIn`, `signOut`, `sendPasswordReset(email, redirectTo)`, `getMyFacility`, `updateMyFacility`, `updateCredentials({ email?, password? })` (auch für das neue Passwort nach Reset), `deleteAccount` |
+| Account | `signUp(email, pw, facility, emailRedirectTo?)`, `signIn`, `signOut`, `sendPasswordReset(email, redirectTo)`, `getMyFacility`, `updateMyFacility`, `updateCredentials({ email?, password? })` (auch für das neue Passwort nach Reset), `deleteAccount`, `uploadClinicPhoto(blob)`, `removeClinicPhoto()`, `syncRoutes()` (läuft automatisch nach Sign-up und Standortänderung) |
+| Gelesen-Status | `getSeen()`, `ensureSeenBaseline(store)`, `markSeen(listingId, signatures)` – genutzt von `lib/sawa/seen.ts` |
 | Katalog | `listProducts(query?, limit=20)`, `createProduct` |
 | Offers | `createOffer`, `updateOffer`, `closeOffer`, `deleteOffer`, `myOffers` |
 | Demands | `createDemand`, `updateDemand`, `closeDemand`, `deleteDemand`, `myDemands` |
@@ -127,14 +129,15 @@ offers ─< matches >─ demands
 
 | Tabelle | Zweck | Spalten |
 |---|---|---|
-| `facilities` | Einrichtung **= Account** (`id` = `auth.users.id`) | `name`, `lat`, `lng`, `owner_type` (`public` \| `ngo` \| `private_non_profit`), `organisation_name` |
+| `facilities` | Einrichtung **= Account** (`id` = `auth.users.id`) | `name`, `lat`, `lng`, `owner_type` (`public` \| `ngo` \| `private_non_profit`), `organisation_name`, `photo_url` (öffentlich) |
 | `facility_contacts` | Private Kontakt-Mail (1:1 zu `facilities`) | `contact_mail` – sichtbar nur für Match-Partner (s. Kontakt-Flow) |
 | `products` | Medikamenten-Katalog (geteilt) | `name`, `base_unit`, `attributes` (jsonb), `external_ids` (jsonb: `eml`, `atc`, `rxcui`, `msf`, …), `source` |
 | `offers` | Überschuss | `facility_id`, `product_id`, `batch_no`, `expiry_date`, `quantity`, `status` (`active` \| `closed`) |
 | `demands` | Aktive Suche | `facility_id`, `product_id`, `quantity`, `urgency` (`low` \| `medium` \| `high`), `status` |
 | `matches` | Kontaktaufnahme / Übergabe | `offer_id`, `demand_id`, `quantity`, `status`, `proposed_by`, `message` (erste Nachricht), `reply` (ungenutzt) |
 | `ranking_weights` | Gewicht je Ranking-Faktor | `factor`, `weight` |
-| `facility_routes` | Cache echter Routendistanzen | `from_id`, `to_id`, `distance_km`, `duration_min`, `source` |
+| `facility_routes` | Cache echter Routendistanzen (schreibt nur die Edge Function) | `from_id`, `to_id`, `distance_km`, `duration_min`, `source` (`ors` \| `osrm`) |
+| `facility_seen` | Gelesen-Status je Facility (s. Listings) | `facility_id`, `store` (jsonb) |
 
 - Mengen immer in `products.base_unit`. Aufgebrauchte Offers/Demands haben `quantity = 0` und `status = closed`.
 - **Medikamenten-Eigenschaften gehören an `products`.** Nicht standardisierte Eigenschaften → `attributes`; Codes aus externen Katalogen → `external_ids` (unique je `eml` / `atc`).
@@ -155,7 +158,11 @@ offers ─< matches >─ demands
 - **Erweiterungspunkte:**
   - Neuer Faktor → Key in `match_factors()` + Zeile in `ranking_weights`
   - Tuning → `update ranking_weights …` (keine Migration nötig)
-  - Echte Routen → `facility_routes` befüllen (geplant: Edge Function + OpenRouteService Matrix API, `api.heigit.org`). `facility_distance(a, b)` nimmt automatisch die Route statt Luftlinie (Haversine).
+  - Echte Routen: Edge Function `sync-routes` füllt `facility_routes` (nur fehlende Paare, je Paar eine Richtung). `facility_distance(a, b)` nimmt automatisch die Route statt Luftlinie (Haversine).
+    - Provider: OpenRouteService Matrix API, wenn das Secret `ORS_API_KEY` gesetzt ist (`ORS_URL` optional), sonst der öffentliche OSRM-Demo-Server (kein Key, nur Fair Use).
+    - Aufruf (eingeloggt, JWT): `{}` = eigene Facility zu allen anderen, `{"all": true}` = alle fehlenden Paare. Frontend: `api.syncRoutes()`.
+    - Trigger `facilities_invalidate_routes` löscht die Routen einer Facility, wenn sich `lat`/`lng` ändert. Bis zum nächsten Sync gilt wieder die Luftlinie.
+    - Nicht routbare Paare (z. B. anderer Kontinent) werden nicht gespeichert und bei jedem Sync neu versucht.
 
 ## Match-Ablauf
 
@@ -178,18 +185,24 @@ proposed ──accept──▶ accepted ──complete──▶ completed  (Meng
 
 ## Demo-Daten
 
-`seed.sql` legt 4 fiktive Einrichtungen in **Luanda** als **Demo-Logins** an (Passwort überall `sawa-demo-1234`):
+**Laden / Zurücksetzen:** `select public.load_demo_state();` (SQL-Editor / MCP / Service Role; für `anon`/`authenticated` gesperrt). Löscht nur die `@demo.sawa.app`-Accounts (Cascade) und legt sie exakt neu an; `seed.sql` ruft nur diese Funktion auf (Migration `20261128230000_demo_state.sql` = Quelle der Wahrheit). Idempotent, alle Daten relativ zu `now()`/`current_date`. Danach Routen per Edge Function `sync-routes` (`{"all": true}`) – gecachte Routen zwischen Demo-Kliniken bleiben ohnehin erhalten.
 
-| Login | Einrichtung |
-|---|---|
-| `talatona@demo.sawa.app` | Talatona Health Post (viele Matches – gut für die Demo) |
-| `saolucas@demo.sawa.app` | São Lucas Mission Hospital (Spender Amoxicillin/Paracetamol) |
-| `cazenga@demo.sawa.app` | Cazenga Community Clinic |
-| `viana@demo.sawa.app` | Viana Health Centre |
+8 fiktive Einrichtungen in **Luanda**, Passwort überall `sawa-demo-1234`. Feste IDs: Facilities `d0000000-0000-4000-8000-00000000000N`, Offers `d1…`, Demands `d2…` (Matches zufällig → Nachrichten erscheinen nach jedem Reset wieder als neu).
 
-7 Offers, 6 Demands mit **echten Produkten** aus dem WHO-eEML-Import (Voraussetzung: Importer lief). Erneutes Ausführen löscht alle `@demo.sawa.app`-Accounts samt Daten – gut zum Zurücksetzen nach einer Demo.
+| Login | Einrichtung | Zeigt |
+|---|---|---|
+| `talatona@demo.sawa.app` | Talatona Health Post (public) | **Haupt-Account:** Need Amoxicillin (high, 3 konkurrierende Angebote, noch kein Kontakt → Live-Story) · eingehende Anfrage (Kilamba, Paracetamol) · ausgehende Anfrage (ORS/Zinc bei Cazenga) · *Received* offen (AL von Viana) · eigene Zusage an Cacuaco (Ceftriaxon, läuft bald ab, voll reserviert) · History: 2× übergeben, 1× geschlossen |
+| `saolucas@demo.sawa.app` | São Lucas Mission Hospital (private_non_profit) | Spender Amoxicillin 1200 (Live-Story) · eingehende Anfrage Viana (Paracetamol) · eigene Anfrage Insulin bei Cazenga · Sirup teilweise abgegeben |
+| `cazenga@demo.sawa.app` | Cazenga Community Clinic (ngo) | eingehende Anfragen (Talatona ORS, São Lucas Insulin) · konkurriert mit Talatona um Amoxicillin |
+| `viana@demo.sawa.app` | Viana Health Centre (public) | zwei Zusagen als Spender (AL an Talatona, Metformin an Benfica) · wartet auf São Lucas |
+| `kilamba@demo.sawa.app` | Kilamba Maternity Centre (public) | Spender-Vorschlag eingegangen (Sambizanga bietet Amoxicillin an) · Oxytocin-Bedarf teilweise gedeckt |
+| `benfica@demo.sawa.app` | Benfica Family Clinic (private_non_profit) | nächste Klinik zu Talatona (~6 km, kleines, bald ablaufendes Amoxicillin) · *Received* offen (Metformin) |
+| `cacuaco@demo.sawa.app` | Cacuaco Municipal Health Centre (public) | *Received* offen (Ceftriaxon von Talatona) · weit entferntes Amoxicillin |
+| `sambizanga@demo.sawa.app` | Sambizanga Children's Clinic (ngo) | Spender schlägt selbst vor · abgelehnte Anfrage (Co-trimoxazol) |
 
-**Demo-Story:** als Talatona → *Listings* → unter „Amoxicillin“ bei São Lucas *Reach out* + Nachricht → als São Lucas: oranger Kreis am Listing, Nachricht aufklappen → *Accept* / *Email* → als Talatona *Confirm receipt* → Gesuch erledigt.
+Inhalt: 43 Offers (41 aktiv, 40 auf `/browse` = 2 Seiten; alle Einheiten-Filter belegt, 8 laufen in < 60 Tagen ab), 23 Demands (high/medium/low), Matches in jedem Zustand (5 proposed, 3 accepted, 3 completed, 1 rejected, 2 cancelled), Mengen konsistent mit Reservierung/`complete`. Fotos: `photo_url` für 6 Kliniken aus `public/clinics/`, Cacuaco + Sambizanga mit Initialen.
+
+**Demo-Story (live, nicht vorab erledigt):** als Talatona → *Listings* → Need „Amoxicillin“ aufklappen (São Lucas oben, Benfica näher aber nur 40 %, Cacuaco weit) → bei São Lucas *Reach out* + Nachricht → als São Lucas: oranger Kreis am Amoxicillin-Listing, Nachricht aufklappen → *Accept* / *Email* → als Talatona *Received* → Gesuch erledigt, steht in *History*; São Lucas hat noch 700.
 
 ## Offen / Ideen
 
@@ -199,7 +212,7 @@ proposed ──accept──▶ accepted ──complete──▶ completed  (Meng
   - `base_unit` ist heuristisch (~11 % landen auf `unit`) → bei Bedarf Regeln in `baseUnit()` schärfen.
   - Wikidata: kennt die EML-Zugehörigkeit praktisch nicht, liefert aber pro Wirkstoff ATC (P267), RxNorm (P3345), INN (P2275) → als `Enricher` vorgesehen (Platzhalter in `import-products.ts`). MSF-Listen nur als PDF.
   - Neue Quelle = neuer Adapter in `backend/scripts/sources/`.
-- Routen-Sync (s. o.), Impact-Statistiken.
+- Impact-Statistiken.
 
 ## Schema-Änderungen
 

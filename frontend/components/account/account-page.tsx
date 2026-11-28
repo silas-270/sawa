@@ -1,8 +1,8 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState, type FormEvent, type ReactNode } from "react";
-import { Buildings, CheckCircle, EnvelopeSimple, Eye, EyeSlash, Key, MapPin, ShieldCheck, Trash } from "@phosphor-icons/react";
+import { useRef, useState, type ChangeEvent, type FormEvent, type ReactNode } from "react";
+import { Buildings, Camera, CheckCircle, EnvelopeSimple, Eye, EyeSlash, Key, MapPin, ShieldCheck, Trash } from "@phosphor-icons/react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { LocationField } from "@/components/location-field";
@@ -12,7 +12,7 @@ import { ClinicAvatar, primary, secondary } from "@/components/listing-ui";
 import { ErrorState, LoadingRegion, Skeleton, Spinner } from "@/components/states";
 import { cn } from "@/lib/utils";
 import { api } from "@/lib/sawa/client";
-import { errorMessage, useLoader } from "@/lib/sawa/hooks";
+import { errorMessage, notifyFacilityChanged, useLoader } from "@/lib/sawa/hooks";
 import { ownerTypeLabel } from "@/lib/sawa/format";
 import type { MyFacility, OwnerType } from "@/lib/sawa/api";
 import type { ClinicLocation } from "@/lib/clinic-location";
@@ -38,10 +38,11 @@ function AccountSections() {
   if (facility.error && !facility.data) return <ErrorState message={facility.error} onRetry={facility.reload} />;
   if (!facility.data) return <AccountSkeleton />;
   const f = current ?? facility.data;
+  const saved = (next: MyFacility) => { setCurrent(next); notifyFacilityChanged(); };
   return (
     <>
-      <Greeting facility={f} />
-      <FacilityForm facility={f} onSaved={setCurrent} />
+      <Greeting facility={f} onChange={saved} />
+      <FacilityForm facility={f} onSaved={saved} />
       <CredentialsCard email={session.data?.user.email ?? null} />
       <DangerZone clinicName={f.name} />
     </>
@@ -75,13 +76,13 @@ function AccountSkeleton() {
 
 /* ── Greeting ─────────────────────────────────────────────────────────── */
 
-function Greeting({ facility }: { facility: MyFacility }) {
+function Greeting({ facility, onChange }: { facility: MyFacility; onChange: (f: MyFacility) => void }) {
   const [preview, setPreview] = useState(false);
   const since = new Date(facility.created_at).toLocaleDateString("en-GB", { month: "short", year: "numeric" });
   const pill = "rounded-full border bg-background px-2.5 py-0.5 whitespace-nowrap";
   return (
     <header className="flex items-center gap-4">
-      <ClinicAvatar id={facility.id} name={facility.name} large />
+      <PhotoPicker facility={facility} onChange={onChange} />
       <div className="grid min-w-0 gap-1.5">
         <h1 className="text-3xl leading-tight font-semibold tracking-tight">{facility.name}</h1>
         <p className="flex flex-wrap items-center gap-1.5 text-xs font-medium">
@@ -99,6 +100,80 @@ function Greeting({ facility }: { facility: MyFacility }) {
       </div>
       <ClinicProfileDialog facility={preview ? facility : null} onClose={() => setPreview(false)} />
     </header>
+  );
+}
+
+/* ── Clinic photo ─────────────────────────────────────────────────────── */
+
+const PHOTO_MAX_PX = 800;
+
+/** Downscale to max 800 px (longest side) as JPEG – keeps uploads small on slow connections. */
+async function shrink(file: File): Promise<Blob> {
+  const img = await createImageBitmap(file);
+  const scale = Math.min(1, PHOTO_MAX_PX / Math.max(img.width, img.height));
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.round(img.width * scale);
+  canvas.height = Math.round(img.height * scale);
+  canvas.getContext("2d")!.drawImage(img, 0, 0, canvas.width, canvas.height);
+  img.close();
+  return new Promise((resolve, reject) =>
+    canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("Could not read the image"))), "image/jpeg", 0.85),
+  );
+}
+
+/** Avatar with a camera button: pick a photo → resized → uploaded. Remove link below if there is one. */
+function PhotoPicker({ facility, onChange }: { facility: MyFacility; onChange: (f: MyFacility) => void }) {
+  const fileRef = useRef<HTMLInputElement>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const run = async (task: () => Promise<MyFacility>) => {
+    setBusy(true);
+    setError(null);
+    try {
+      onChange(await task());
+    } catch (e) {
+      setError(errorMessage(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const pick = (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = ""; // allow picking the same file again
+    if (!file) return;
+    if (!file.type.startsWith("image/")) return setError("Please choose an image.");
+    void run(async () => api.uploadClinicPhoto(await shrink(file)));
+  };
+
+  return (
+    <div className="grid shrink-0 justify-items-center gap-1">
+      <button
+        type="button"
+        onClick={() => fileRef.current?.click()}
+        disabled={busy}
+        aria-label={facility.photo_url ? "Change clinic photo" : "Add clinic photo"}
+        title={facility.photo_url ? "Change photo" : "Add a photo of your clinic"}
+        className="group relative rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-wait"
+      >
+        <ClinicAvatar name={facility.name} photo={facility.photo_url} large />
+        <span className="absolute -right-1 -bottom-1 grid size-6 place-items-center rounded-full border bg-card text-(--brand) shadow-sm transition-colors group-hover:bg-(--brand-tint)">
+          {busy ? <Spinner className="size-3.5" /> : <Camera weight="duotone" aria-hidden="true" className="size-3.5" />}
+        </span>
+      </button>
+      <input ref={fileRef} type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" tabIndex={-1} onChange={pick} />
+      {facility.photo_url && !busy && (
+        <button
+          type="button"
+          onClick={() => run(() => api.removeClinicPhoto())}
+          className="rounded-sm text-xs text-muted-foreground underline-offset-3 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          Remove
+        </button>
+      )}
+      {error && <p role="alert" className="max-w-32 text-center text-xs text-destructive">{error}</p>}
+    </div>
   );
 }
 
