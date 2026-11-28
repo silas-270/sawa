@@ -21,7 +21,7 @@ Hackathon-MVP: Medizinische Einrichtungen bieten **überschüssige Medikamente**
 | `/sign-up` (+ `/sign-up/map` im iframe, `/sign-up/confirm` für den Mail-Link) | Registrierung; Standort per Karten-Pin im Modal (`LocationField` → iframe `/sign-up/map?lat=&lng=`, OpenStreetMap/Leaflet, optional Google Maps) – keine Koordinaten-Eingabe | – |
 | Login | **noch keine Seite** – „Log in“ ist deaktiviert (`LOGIN_HREF = null` in `lib/sawa/client.ts`) | – |
 
-Header: „Sawa“ + Pill-Nav (*Browse*, *Listings* mit Badge = Summe der ungelesenen Neuigkeiten, s. u.) + rechts *Log in*/*Register clinic* bzw. Klinikname-Menü (*Account*, *Log out*). Footer: WHO-eEML-Quellenangabe (Pflicht). Layout-Logik in `components/app-shell.tsx`.
+Header: „Sawa“ + Pill-Nav (*Browse*, *Listings* mit Anzahl = Summe der ungelesenen Neuigkeiten, s. u.; normal als „Listings · 3“, bei Hover als grünes Badge) + rechts *Log in*/*Register clinic* bzw. Klinikname-Menü (*Account*, *Log out*). Footer: WHO-eEML-Quellenangabe (Pflicht). Layout-Logik in `components/app-shell.tsx`.
 
 **Kontakt-Flow:** Nur die **erste** Kontaktaufnahme hat ein Textfeld (`matches.message`). Danach läuft alles per Mail (`mailto:`-Button). Die Kontakt-Mail liegt in `facility_contacts` und ist per RLS nur sichtbar für: die Klinik, die mich kontaktiert hat, und Partner nach *Accept*.
 

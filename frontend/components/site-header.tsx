@@ -78,9 +78,19 @@ export function SiteHeader() {
             >
               {item.label}
               {item.badge > 0 && (
-                <span className="ml-1 rounded-full bg-emerald-800 px-1.5 text-xs text-white" aria-label={`${item.badge} new on Listings`}>
-                  {item.badge}
-                </span>
+                <>
+                  <span className="sr-only">, {item.badge} new</span>
+                  {/* "Listings · 3" at rest, pill on hover. Both share one grid cell so the width never jumps. */}
+                  <span aria-hidden="true" className="grid place-items-center tabular-nums">
+                    <span className="flex gap-1.5 [grid-area:1/1] group-hover/button:invisible">
+                      <span>·</span>
+                      {item.badge}
+                    </span>
+                    <span className="invisible rounded-full bg-emerald-800 px-1.5 text-xs text-white [grid-area:1/1] group-hover/button:visible">
+                      {item.badge}
+                    </span>
+                  </span>
+                </>
               )}
             </Link>
           ))}
