@@ -6,12 +6,12 @@ export const SOURCES = [
     href: "https://www.emro.who.int/essential-medicines/strategy-access/access.html",
   },
   {
-    label: "Afrobarometer (Jan 2025) – Angolans lament government performance on health services (Round 10 survey, 2024)",
-    href: "https://www.afrobarometer.org/articles/angolans-lament-governments-performance-on-improving-basic-health-services/",
+    label: "Lugada E. et al. (2022) – Health supply chain system in Uganda: assessment of status and of performance of health facilities, Journal of Pharmaceutical Policy and Practice 15:58 (84 % of 128 facilities reported stock-outs in six months)",
+    href: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC9533292/",
   },
   {
-    label: "Oldfield L. et al. (2025) – Prices, availability, and affordability of adult medicines in 54 low-income and middle-income countries, The Lancet Global Health 13(1)",
-    href: "https://pubmed.ncbi.nlm.nih.gov/39706661/",
+    label: "WHO fact sheet – Pneumonia in children (740,180 deaths of children under five in 2019; first-line treatment: amoxicillin dispersible tablets)",
+    href: "https://www.who.int/news-room/fact-sheets/detail/pneumonia",
   },
   {
     label: "Medicine wastage in Ethiopian public health facilities – local studies report 4.9 – 8.0 % of stock lost to expiry (e.g. Frontiers in Medicine, 2024)",
@@ -22,16 +22,7 @@ export const SOURCES = [
     href: "https://www.who.int/news-room/fact-sheets/detail/essential-medicines",
   },
   {
-    label: "Afrobarometer (Apr 2026) – Health overtakes unemployment as Africans’ top policy priority (38 countries)",
-    href: "https://www.afrobarometer.org/wp-content/uploads/2026/04/News-release_Health-overtakes-unemployment-as-Africans-top-policy-priority-Afrobarometer-7April26.pdf",
+    label: "Kyalisiima Z. et al. (2023) – Compliance of public health facilities with essential medicines and health supplies redistribution guidelines in Mbale district, Eastern Uganda, Journal of Pharmaceutical Policy and Practice 16 (about one third compliant)",
+    href: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC9976424/",
   },
-] as const;
-
-export const PHOTOS = [
-  { file: "health-workers.jpg", author: "Emmanuel M", id: "1783408355447-b01a88767e6a" },
-  { file: "mother-child.jpg", author: "Moses Sichach", id: "1735792339621-2846f164b78f" },
-  { file: "storeroom.jpg", author: "Árpád Czapp", id: "1642055514517-7b52288890ec" },
-  { file: "blisters.jpg", author: "Roberto Sorin", id: "1631549916768-4119b2e5f926" },
-  { file: "luanda.jpg", author: "Shawn Clark", id: "1743172140481-5c7044dd23d6" },
-  { file: "doctor-portrait.jpg", author: "Ato Aikins", id: "1678695972687-033fa0bdbac9" },
 ] as const;

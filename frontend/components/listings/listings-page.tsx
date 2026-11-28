@@ -6,7 +6,7 @@
  */
 
 import { Children, useEffect, useState, type FormEvent, type ReactNode } from "react";
-import { CaretDown, ChatCircleDots, Check, EnvelopeSimple, PencilSimple, Plus } from "@phosphor-icons/react";
+import { CaretDown, ChatCircleDots, Check, EnvelopeSimple, Handshake, PencilSimple, Plus } from "@phosphor-icons/react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -45,7 +45,10 @@ export function ListingsPage() {
   return (
     <div className="grid gap-8">
       <div className="flex flex-wrap items-start justify-between gap-4">
-        <h1 className="text-3xl font-semibold tracking-tight">Listings</h1>
+        <div className="grid gap-1">
+          <h1 className="text-3xl font-semibold tracking-tight">Listings</h1>
+          {signedIn && <MyImpact version={version} />}
+        </div>
         <RequireLogin what="" quiet>
           <Button size="lg" className={primary} onClick={() => create("offer")}>
             <Plus weight="bold" aria-hidden="true" /> New listing
@@ -66,6 +69,24 @@ export function ListingsPage() {
         </DialogContent>
       </Dialog>
     </div>
+  );
+}
+
+/** One line of my clinic's track record (completed handovers). Hidden until there is one. */
+function MyImpact({ version }: { version: number }) {
+  const stats = useLoader(() => api.getImpactStats(), [version]);
+  const mine = stats.data?.mine;
+  if (!mine || mine.given + mine.received === 0) return null;
+  const parts: ReactNode[] = [];
+  if (mine.given) parts.push(<><strong className="font-semibold text-foreground tabular-nums">{mine.given}</strong> handed over{mine.given_near_expiry ? <> ({mine.given_near_expiry} before expiry)</> : null}</>);
+  if (mine.received) parts.push(<><strong className="font-semibold text-foreground tabular-nums">{mine.received}</strong> received</>);
+  parts.push(<><strong className="font-semibold text-foreground tabular-nums">{mine.partners}</strong> partner {mine.partners === 1 ? "clinic" : "clinics"}</>);
+  return (
+    <p className="flex flex-wrap items-center gap-x-1.5 text-sm text-muted-foreground">
+      <Handshake weight="duotone" aria-hidden="true" className="size-4 text-(--brand)" />
+      <span>So far:</span>
+      {parts.map((p, i) => <span key={i}>{p}{i < parts.length - 1 ? " ·" : ""}</span>)}
+    </p>
   );
 }
 

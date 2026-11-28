@@ -475,7 +475,13 @@ export function InventoryPage() {
   return (
     <div className="grid min-w-0 gap-5">
       <header className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-3xl font-semibold tracking-tight">Inventory</h1>
+        <div className="grid gap-1">
+          <h1 className="text-3xl font-semibold tracking-tight">Inventory</h1>
+          <p className="max-w-xl text-sm text-muted-foreground">
+            Photograph or upload paper stock cards, like the fiche de stock used in Médecins Sans Frontières field
+            projects. Sawa reads every movement and recalculates the balance.
+          </p>
+        </div>
         <div className="flex flex-wrap gap-2">
           <input ref={input} type="file" accept={stockCardFileTypes.join(",")} multiple onChange={upload} hidden />
           <Button type="button" size="lg" variant="outline" onClick={() => input.current?.click()}>

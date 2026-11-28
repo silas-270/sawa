@@ -150,6 +150,24 @@ export type MyListings = {
   demands: (DemandWithProduct & ListingContacts)[]
 }
 
+/** Live counts from completed handovers (RPC impact_stats). `mine` only when logged in. */
+export type ImpactStats = {
+  network: {
+    clinics: number
+    offers_active: number
+    demands_open: number
+    /** Completed handovers (receiver confirmed *Received*). */
+    handovers: number
+    /** … of which the medicine would have expired within 180 days. */
+    handovers_near_expiry: number
+    /** Distinct clinics that gave or received at least once. */
+    clinics_connected: number
+    /** Road (or straight-line) km between giver and receiver, summed. */
+    km: number
+  }
+  mine: { given: number; given_near_expiry: number; received: number; partners: number } | null
+}
+
 const contactOrder: Record<ContactState, number> = { incoming: 0, accepted: 1, outgoing: 2, possible: 3 }
 
 // ─── Helpers ────────────────────────────────────────────────────────────
@@ -295,6 +313,11 @@ export function createSawaApi(supabase: SupabaseClient<Database>) {
     /** Mark one listing as read (merges into the store). */
     async markSeen(listingId: string, signatures: string[]) {
       unwrap(await supabase.rpc('mark_seen', { p_listing_id: listingId, p_signatures: signatures }))
+    },
+
+    // ── Impact (public; `mine` when logged in) ──────────────────────────
+    async getImpactStats(): Promise<ImpactStats> {
+      return unwrap(await supabase.rpc('impact_stats')) as unknown as ImpactStats
     },
 
     /** Change login email / password. */

@@ -418,6 +418,7 @@ export type Database = {
         Args: { lat1: number; lat2: number; lng1: number; lng2: number }
         Returns: number
       }
+      impact_stats: { Args: never; Returns: Json }
       import_products: { Args: { items: Json }; Returns: number }
       mark_seen: {
         Args: { p_listing_id: string; p_signatures: string[] }

@@ -2,7 +2,7 @@
 
 import { useEffect, useRef } from "react";
 import type { LatLng, Map, Marker } from "leaflet";
-import { luanda, type ClinicLocation } from "@/lib/clinic-location";
+import { kampala, type ClinicLocation } from "@/lib/clinic-location";
 import "leaflet/dist/leaflet.css";
 
 export function OpenStreetMapPicker({
@@ -22,7 +22,7 @@ export function OpenStreetMapPicker({
       const leaflet = await import("leaflet");
       if (disposed || !container.current) return;
 
-      const picker = leaflet.map(container.current, { minZoom: 2 }).setView(initial ?? luanda, initial ? 16 : 13);
+      const picker = leaflet.map(container.current, { minZoom: 2 }).setView(initial ?? kampala, initial ? 16 : 13);
       map = picker;
       leaflet.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
         maxZoom: 19,
