@@ -1,11 +1,13 @@
 "use client";
 
 import { Children, useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
-import { ArrowDownToLine, ArrowUpDown, ArrowUpFromLine, Check, ChevronDown, Mail, MessageSquare, Pencil } from "lucide-react";
+import { ArrowDownToLine, ArrowUpDown, ArrowUpFromLine, Check, ChevronDown, Mail, MessageSquare, Pencil, Plus } from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { ReachOutForm } from "@/components/reach-out-form";
+import { ErrorState, LoadingRegion, Skeleton, Spinner } from "@/components/states";
+import type { Mode } from "./new-listing-form";
 import { cn } from "@/lib/utils";
 import { api } from "@/lib/sawa/client";
 import { errorMessage, notifyDataChanged, useDataVersion, useLoader } from "@/lib/sawa/hooks";
@@ -18,7 +20,7 @@ type DemandRow = MyListings["demands"][number];
 
 const primary = "bg-emerald-800 text-white hover:bg-emerald-900";
 
-export function ListingList({ refreshKey, onCreate }: { refreshKey: number; onCreate: () => void }) {
+export function ListingList({ refreshKey, onCreate }: { refreshKey: number; onCreate: (kind: Mode) => void }) {
   const [localKey, setLocalKey] = useState(0);
   const version = useDataVersion();
   const data = useLoader(() => api.myListings(), [refreshKey, localKey, version]);
@@ -34,8 +36,8 @@ export function ListingList({ refreshKey, onCreate }: { refreshKey: number; onCr
     if (facilityId && data.data) ensureBaseline(facilityId, [...data.data.offers, ...data.data.demands]);
   }, [facilityId, data.data]);
 
-  if (data.loading && !data.data) return <p className="text-sm text-muted-foreground">Loading your listings…</p>;
-  if (data.error) return <p role="alert" className="text-sm text-destructive">{data.error}</p>;
+  if (data.error && !data.data) return <ErrorState message={data.error} onRetry={data.reload} />;
+  if (!data.data) return <ListingsSkeleton />;
   const { offers, demands } = data.data!;
   const activeOffers = offers.filter((o) => o.status === "active");
   const activeDemands = demands.filter((d) => d.status === "active");
@@ -46,24 +48,43 @@ export function ListingList({ refreshKey, onCreate }: { refreshKey: number; onCr
 
   if (!offers.length && !demands.length) {
     return (
-      <div className="grid gap-3 rounded-2xl border bg-card p-6">
-        <p>Nothing listed yet. Add what you need or what you have too much of – we&apos;ll show matching clinics right here.</p>
-        <Button className={cn("justify-self-start", primary)} onClick={onCreate}>Create your first listing</Button>
+      <div className="grid gap-4">
+        <div>
+          <p className="font-medium">Start with your first listing</p>
+          <p className="text-sm text-muted-foreground">We match it with other clinics right away and show them here.</p>
+        </div>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <StartTile
+            icon={<ArrowDownToLine className="size-5 text-sky-600" strokeWidth={2.25} />}
+            title="I need a medicine"
+            text="Tell nearby clinics what you are running out of."
+            onClick={() => onCreate("demand")}
+          />
+          <StartTile
+            icon={<ArrowUpFromLine className="size-5 text-emerald-600" strokeWidth={2.25} />}
+            title="I have surplus"
+            text="Share stock you won't use before it expires."
+            onClick={() => onCreate("offer")}
+          />
+        </div>
       </div>
     );
   }
 
   return (
-    <div className="grid gap-10">
+    <div className="grid gap-10" aria-busy={data.loading}>
+      {data.error && <ErrorState message={data.error} onRetry={data.reload} />}
       <Section
-        id="my-needs" title="My needs" count={activeDemands.length} empty="No open needs."
+        id="my-needs" title="My needs" count={activeDemands.length} refreshing={data.loading}
+        empty={<SectionEmpty text="No open needs. Running low on something?" cta="Add a need" onClick={() => onCreate("demand")} />}
         action={<SortSelect value={needSort} options={needSortLabels} onChange={setNeedSort} />}
       >
         {sortNeeds(activeDemands, needSort, (d) => news(d).length).map((d) => <DemandItem key={d.id} d={d} onChange={reload} onContact={setContact} onOpen={read(d)} news={news(d)} />)}
       </Section>
 
       <Section
-        id="my-offers" title="My surplus" count={activeOffers.length} empty="Nothing offered right now."
+        id="my-offers" title="My surplus" count={activeOffers.length} refreshing={data.loading}
+        empty={<SectionEmpty text="Nothing offered right now. Have stock that will expire unused?" cta="Offer surplus" onClick={() => onCreate("offer")} />}
         action={<SortSelect value={surplusSort} options={surplusSortLabels} onChange={setSurplusSort} />}
       >
         {sortSurplus(activeOffers, surplusSort, (o) => news(o).length).map((o) => <OfferItem key={o.id} o={o} onChange={reload} onContact={setContact} onOpen={read(o)} news={news(o)} />)}
@@ -140,6 +161,58 @@ function History({ items }: { items: (OfferRow | DemandRow)[] }) {
 
 const SECTION_LIMIT = 5;
 
+/** Same shape as the real page: two sections with a few cards each. */
+export function ListingsSkeleton() {
+  return (
+    <LoadingRegion label="Loading your listings" className="grid gap-10">
+      {[3, 2].map((cards, s) => (
+        <div key={s} className="grid gap-3">
+          <Skeleton className="h-4 w-28" />
+          {Array.from({ length: cards }, (_, i) => (
+            <div key={i} className="relative grid gap-3 overflow-hidden rounded-xl border bg-card py-4 pl-5 pr-4">
+              <span className="absolute inset-y-0 left-0 w-1 bg-muted" />
+              <span className="flex justify-between gap-4">
+                <Skeleton className="h-4.5 w-1/2" />
+                <Skeleton className="h-3.5 w-14" />
+              </span>
+              <span className="flex items-end justify-between gap-4">
+                <Skeleton className="h-8 w-28" />
+                <Skeleton className="h-8 w-32 rounded-full" />
+              </span>
+            </div>
+          ))}
+        </div>
+      ))}
+    </LoadingRegion>
+  );
+}
+
+function StartTile({ icon, title, text, onClick }: { icon: ReactNode; title: string; text: string; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="group grid gap-2 rounded-xl border bg-card p-5 text-left transition-colors hover:border-emerald-300 hover:bg-emerald-50/50"
+    >
+      <span className="grid size-10 place-items-center rounded-full bg-muted" aria-hidden="true">{icon}</span>
+      <span className="font-semibold">{title}</span>
+      <span className="text-sm text-muted-foreground">{text}</span>
+      <span className="mt-1 flex items-center gap-1 text-sm font-medium text-emerald-800">
+        <Plus aria-hidden="true" className="size-4" /> Create listing
+      </span>
+    </button>
+  );
+}
+
+function SectionEmpty({ text, cta, onClick }: { text: string; cta: string; onClick: () => void }) {
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-dashed px-5 py-4 text-sm text-muted-foreground">
+      <span>{text}</span>
+      <Button size="sm" variant="outline" className="bg-background" onClick={onClick}><Plus /> {cta}</Button>
+    </div>
+  );
+}
+
 // ─── Sorting ────────────────────────────────────────────────────────────
 type NeedSort = "relevance" | "urgency" | "newest" | "name";
 type SurplusSort = "relevance" | "expiry" | "newest" | "name";
@@ -190,7 +263,7 @@ function SortSelect<T extends string>({ value, options, onChange }: { value: T; 
   );
 }
 
-function Section({ id, title, count, empty, action, children }: { id: string; title: string; count: number; empty: string; action?: ReactNode; children: ReactNode }) {
+function Section({ id, title, count, empty, action, refreshing, children }: { id: string; title: string; count: number; empty: ReactNode; action?: ReactNode; refreshing?: boolean; children: ReactNode }) {
   const [showAll, setShowAll] = useState(false);
   const items = Children.toArray(children);
   return (
@@ -199,10 +272,11 @@ function Section({ id, title, count, empty, action, children }: { id: string; ti
         <h2 id={id} className="flex items-center gap-2 text-sm font-semibold uppercase tracking-wide text-muted-foreground">
           {title}
           <span className="rounded-full bg-muted px-2 py-0.5 text-xs tabular-nums">{count}</span>
+          {refreshing && <Spinner className="size-3.5" />}
         </h2>
         {count > 1 && action}
       </div>
-      {count === 0 ? <p className="text-sm text-muted-foreground">{empty}</p> : showAll ? items : items.slice(0, SECTION_LIMIT)}
+      {count === 0 ? empty : showAll ? items : items.slice(0, SECTION_LIMIT)}
       {items.length > SECTION_LIMIT && (
         <Button variant="outline" className="justify-self-center rounded-full bg-card" onClick={() => setShowAll((v) => !v)}>
           {showAll ? "Show less" : `Show ${items.length - SECTION_LIMIT} more`}
@@ -274,7 +348,10 @@ export function ListingCard({
             </span>
           </p>
           {contacts.length === 0 ? (
-            <span className="pb-1 text-sm text-muted-foreground">No matches yet</span>
+            <span className="pb-1 text-right text-sm text-muted-foreground" title={kind === "need" ? "As soon as a clinic offers this, it shows up here." : "As soon as a clinic needs this, it shows up here."}>
+              No matches yet
+              <span className="block text-xs">we keep looking</span>
+            </span>
           ) : (
             <button
               type="button"
@@ -377,14 +454,16 @@ function OfferItem({ o, onChange, onContact, onOpen, news }: { o: OfferRow; onCh
 }
 
 function useDialogAction(onDone: () => void) {
-  const [busy, setBusy] = useState(false);
+  const [pending, setPending] = useState<string | null>(null); // which action is running
   const [error, setError] = useState<string | null>(null);
-  async function run(fn: () => Promise<unknown>) {
-    setBusy(true);
+  async function run(fn: () => Promise<unknown>, key = "default") {
+    setPending(key);
     setError(null);
-    try { await fn(); onDone(); } catch (e) { setError(errorMessage(e)); } finally { setBusy(false); }
+    try { await fn(); onDone(); } catch (e) { setError(errorMessage(e)); } finally { setPending(null); }
   }
-  return { busy, error, run };
+  /** Button content: spinner on the button whose action is running. */
+  const label = (key: string, text: ReactNode, icon?: ReactNode) => (pending === key ? <><Spinner /> {text}</> : <>{icon}{text}</>);
+  return { busy: pending !== null, pending, error, run, label };
 }
 
 const toggleClass =
@@ -430,7 +509,7 @@ function EditDemandDialog({ d, open, onOpenChange, onChange }: { d: DemandRow; o
             {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
             <div className="flex items-center justify-between gap-2">
               <Button type="button" variant="destructive" onClick={() => setConfirmDelete(true)}>Delete</Button>
-              <Button type="submit" disabled={busy} className={primary}>{busy ? "Saving…" : "Save"}</Button>
+              <Button type="submit" disabled={busy} className={primary}>{busy ? <><Spinner /> Saving…</> : "Save"}</Button>
             </div>
           </form>
         </DialogContent>
@@ -446,7 +525,7 @@ function EditDemandDialog({ d, open, onOpenChange, onChange }: { d: DemandRow; o
           </p>
           <div className="flex justify-end gap-2">
             <Button variant="outline" onClick={() => setConfirmDelete(false)}>Cancel</Button>
-            <Button variant="destructive" disabled={busy} onClick={() => run(() => api.deleteDemand(d.id))}>{busy ? "Deleting…" : "Delete"}</Button>
+            <Button variant="destructive" disabled={busy} onClick={() => run(() => api.deleteDemand(d.id))}>{busy ? <><Spinner /> Deleting…</> : "Delete"}</Button>
           </div>
         </DialogContent>
       </Dialog>
@@ -456,7 +535,7 @@ function EditDemandDialog({ d, open, onOpenChange, onChange }: { d: DemandRow; o
 
 /** Edit a surplus listing (quantity, expiry) – or close it. */
 function EditOfferDialog({ o, open, onOpenChange, onChange }: { o: OfferRow; open: boolean; onOpenChange: (o: boolean) => void; onChange: () => void }) {
-  const { busy, error, run } = useDialogAction(() => { onOpenChange(false); onChange(); });
+  const { busy, error, run, label } = useDialogAction(() => { onOpenChange(false); onChange(); });
 
   function save(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -484,8 +563,8 @@ function EditOfferDialog({ o, open, onOpenChange, onChange }: { o: OfferRow; ope
           </label>
           {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
           <div className="flex items-center justify-between gap-2">
-            <Button type="button" variant="outline" disabled={busy} onClick={() => run(() => api.closeOffer(o.id))}>Close listing</Button>
-            <Button type="submit" disabled={busy} className={primary}>{busy ? "Saving…" : "Save"}</Button>
+            <Button type="button" variant="outline" disabled={busy} onClick={() => run(() => api.closeOffer(o.id), "close")}>{label("close", "Close listing")}</Button>
+            <Button type="submit" disabled={busy} className={primary}>{label("default", "Save")}</Button>
           </div>
         </form>
       </DialogContent>
@@ -534,7 +613,7 @@ const statePill: Partial<Record<ListingContact["state"], { label: string; classN
 
 /** One clinic in a listing's contact list: possible match or ongoing contact. */
 function ContactRow({ c, unit, myQuantity, onChange, onContact }: { c: ListingContact; unit: string; myQuantity: number; onChange: () => void; onContact: (f: FeedItem) => void }) {
-  const { busy, error, run } = useDialogAction(onChange);
+  const { busy, error, run, label } = useDialogAction(onChange);
   const m = c.match;
   const mailto = c.partner.contact_mail
     ? `mailto:${c.partner.contact_mail}?subject=${encodeURIComponent(`Sawa: ${m?.product.name ?? ""}`)}`
@@ -567,18 +646,18 @@ function ContactRow({ c, unit, myQuantity, onChange, onContact }: { c: ListingCo
           )}
           {c.state === "incoming" && m && (
             <>
-              <Button size="sm" disabled={busy} variant="outline" className="bg-background" onClick={() => run(() => api.rejectMatch(m.id))}>Decline</Button>
-              <Button size="sm" disabled={busy} className={primary} onClick={() => run(() => api.acceptMatch(m.id))}>Accept</Button>
+              <Button size="sm" disabled={busy} variant="outline" className="bg-background" onClick={() => run(() => api.rejectMatch(m.id), "reject")}>{label("reject", "Decline")}</Button>
+              <Button size="sm" disabled={busy} className={primary} onClick={() => run(() => api.acceptMatch(m.id), "accept")}>{label("accept", "Accept")}</Button>
             </>
           )}
           {c.state === "accepted" && m && m.role === "recipient" && (
-            <Button size="sm" disabled={busy} className={primary} onClick={() => run(() => api.completeMatch(m.id))}><Check /> Received</Button>
+            <Button size="sm" disabled={busy} className={primary} onClick={() => run(() => api.completeMatch(m.id), "complete")}>{label("complete", "Received", <Check />)}</Button>
           )}
           {c.state === "accepted" && m && (
-            <Button size="sm" disabled={busy} variant="ghost" onClick={() => run(() => api.cancelMatch(m.id))}>Cancel</Button>
+            <Button size="sm" disabled={busy} variant="ghost" onClick={() => run(() => api.cancelMatch(m.id), "cancel")}>{label("cancel", "Cancel")}</Button>
           )}
           {c.state === "outgoing" && m && (
-            <Button size="sm" disabled={busy} variant="ghost" onClick={() => run(() => api.cancelMatch(m.id))}>Withdraw</Button>
+            <Button size="sm" disabled={busy} variant="ghost" onClick={() => run(() => api.cancelMatch(m.id), "withdraw")}>{label("withdraw", "Withdraw")}</Button>
           )}
           {mailto && (
             <a href={mailto} aria-label={`Email ${c.partner.name}`} title={`Email ${c.partner.name}`} className={buttonVariants({ variant: "ghost", size: "icon-sm" })}><Mail /></a>

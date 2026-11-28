@@ -2,6 +2,7 @@
 
 import { useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
+import { Spinner } from "@/components/states";
 import { Input } from "@/components/ui/input";
 import { ProductCombobox } from "@/components/product-combobox";
 import { api } from "@/lib/sawa/client";
@@ -9,12 +10,12 @@ import { errorMessage, notifyDataChanged } from "@/lib/sawa/hooks";
 import { urgencyLabel } from "@/lib/sawa/format";
 import type { Product, Urgency } from "@/lib/sawa/api";
 
-type Mode = "offer" | "demand";
+export type Mode = "offer" | "demand";
 const toggle =
   "flex-1 rounded-lg border px-3 py-2 text-sm font-medium aria-pressed:border-emerald-700 aria-pressed:bg-emerald-50 aria-pressed:text-emerald-950";
 
-export function NewListingForm({ onCreated }: { onCreated: () => void }) {
-  const [mode, setMode] = useState<Mode>("offer");
+export function NewListingForm({ onCreated, initialMode = "offer" }: { onCreated: () => void; initialMode?: Mode }) {
+  const [mode, setMode] = useState<Mode>(initialMode);
   const [product, setProduct] = useState<Product | null>(null);
   const [quantity, setQuantity] = useState("");
   const [expiry, setExpiry] = useState("");
@@ -105,7 +106,7 @@ export function NewListingForm({ onCreated }: { onCreated: () => void }) {
 
         {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
         <Button type="submit" disabled={busy} className="justify-self-start bg-emerald-800 text-white hover:bg-emerald-900">
-          {busy ? "Saving…" : mode === "offer" ? "Offer surplus" : "Post need"}
+          {busy ? <><Spinner /> Saving…</> : mode === "offer" ? "Offer surplus" : "Post need"}
         </Button>
       </form>
 

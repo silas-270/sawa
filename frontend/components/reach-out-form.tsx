@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Spinner } from "@/components/states";
 import { errorMessage, notifyDataChanged } from "@/lib/sawa/hooks";
 
 export const textareaClass =
@@ -80,7 +81,7 @@ export function ReachOutForm({
       <p className="text-xs text-muted-foreground">{to} sees this message and can email you. Everything after that happens by email.</p>
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
       <Button type="submit" disabled={busy} className="justify-self-start bg-emerald-800 text-white hover:bg-emerald-900">
-        {busy ? "Sending…" : "Send"}
+        {busy ? <><Spinner /> Sending…</> : "Send"}
       </Button>
     </form>
   );

@@ -1,20 +1,23 @@
 "use client";
 
 import type { ReactNode } from "react";
+import { Lock } from "lucide-react";
 import { AuthLinks } from "@/components/auth-links";
+import { EmptyState } from "@/components/states";
 import { useSession } from "@/lib/sawa/hooks";
 
 /** Renders children only when logged in; otherwise a short hint with a login link. */
-export function RequireLogin({ children, what, quiet = false }: { children: ReactNode; what: string; quiet?: boolean }) {
+export function RequireLogin({
+  children, what, quiet = false, fallback = null,
+}: { children: ReactNode; what: string; quiet?: boolean; /** shown while the session is checked */ fallback?: ReactNode }) {
   const { loading, signedIn } = useSession();
   if (quiet && !signedIn) return null; // render nothing instead of a hint
-  if (loading) return <p className="text-sm text-muted-foreground">Loading…</p>;
+  if (loading) return <>{fallback}</>;
   if (!signedIn) {
     return (
-      <div className="grid gap-3 rounded-xl border bg-card p-6">
-        <p>Log in or register your clinic to {what}.</p>
-        <AuthLinks />
-      </div>
+      <EmptyState icon={Lock} title="This page is for registered clinics" action={<AuthLinks />}>
+        Log in or register your clinic to {what}. Browsing available medicines works without an account.
+      </EmptyState>
     );
   }
   return <>{children}</>;

@@ -1,11 +1,16 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Search } from "lucide-react";
+import Link from "next/link";
+import { PackageOpen, Search, SearchX } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { OfferDetailDialog } from "@/components/offer-detail-dialog";
+import { EmptyState, ErrorState, LoadingRegion, Skeleton, Spinner } from "@/components/states";
+import { buttonVariants } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
+import { SIGN_UP_HREF } from "@/lib/sawa/client";
 import { api } from "@/lib/sawa/client";
 import { errorMessage, useDebounced } from "@/lib/sawa/hooks";
 import { expiresSoon, expiryText, km, qty } from "@/lib/sawa/format";
@@ -32,6 +37,7 @@ export function OfferBrowser({ signedIn, onRequested }: { signedIn: boolean; onR
   const [items, setItems] = useState<BrowseItem[]>([]);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [selected, setSelected] = useState<BrowseItem | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
@@ -58,8 +64,11 @@ export function OfferBrowser({ signedIn, onRequested }: { signedIn: boolean; onR
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [filterKey]);
 
+  const hasFilters = !!(query.trim() || unit || minDays || maxKm);
+  function clearFilters() { setQuery(""); setUnit(""); setMinDays(""); setMaxKm(""); }
+
   async function loadMore() {
-    setLoading(true);
+    setLoadingMore(true);
     try {
       const r = await api.browseOffers({ ...filters, limit: PAGE, offset: items.length });
       setItems((cur) => [...cur, ...r.items]);
@@ -67,15 +76,24 @@ export function OfferBrowser({ signedIn, onRequested }: { signedIn: boolean; onR
     } catch (e) {
       setError(errorMessage(e));
     } finally {
-      setLoading(false);
+      setLoadingMore(false);
     }
   }
+
+  const firstLoad = loading && items.length === 0 && !error;
 
   return (
     <section aria-labelledby="available-medicines">
       <div className="mb-4 flex flex-wrap items-end justify-between gap-2">
         <h2 id="available-medicines" className="text-xl font-semibold tracking-tight">Available medicines</h2>
-        {!loading && !error && <span className="text-sm text-muted-foreground">{total} {total === 1 ? "offer" : "offers"}</span>}
+        {firstLoad ? (
+          <Skeleton className="h-4 w-16" />
+        ) : !error && (
+          <span className="flex items-center gap-1.5 text-sm text-muted-foreground" aria-live="polite">
+            {loading && <Spinner className="size-3.5" />}
+            {total} {total === 1 ? "offer" : "offers"}
+          </span>
+        )}
       </div>
 
       <div className="mb-4 grid gap-3 rounded-xl border bg-card p-4">
@@ -111,13 +129,56 @@ export function OfferBrowser({ signedIn, onRequested }: { signedIn: boolean; onR
         </div>
       </div>
 
-      {error && <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">{error}</p>}
+      {error && <ErrorState message={error} onRetry={() => setReloadKey((k) => k + 1)} className="mb-3" />}
 
-      {!error && !loading && items.length === 0 && (
-        <p className="rounded-xl border bg-card p-6 text-center text-sm text-muted-foreground">No offers match your search.</p>
+      {firstLoad && (
+        <LoadingRegion label="Loading available medicines" className="grid gap-2">
+          {[0, 1, 2, 3, 4].map((i) => (
+            <div key={i} className="grid gap-2.5 rounded-xl border bg-card p-4">
+              <span className="flex justify-between gap-4">
+                <Skeleton className="h-4.5 w-2/5" />
+                <Skeleton className="h-4.5 w-20" />
+              </span>
+              <Skeleton className="h-3.5 w-3/5" />
+            </div>
+          ))}
+        </LoadingRegion>
       )}
 
-      <ul className="grid gap-2" aria-busy={loading}>
+      {!error && !loading && items.length === 0 && (
+        hasFilters ? (
+          <EmptyState
+            icon={SearchX}
+            title={query.trim() ? `No offers for “${query.trim()}”` : "No offers match these filters"}
+            action={
+              <>
+                <Button variant="outline" onClick={clearFilters}>Clear filters</Button>
+                {signedIn && (
+                  <Link href="/listings" className={buttonVariants({ variant: "ghost" })}>Post it as a need instead</Link>
+                )}
+              </>
+            }
+          >
+            {signedIn
+              ? "Try a broader search – or post a need, and we’ll show you as soon as a clinic offers it."
+              : "Try a different spelling or the active ingredient, e.g. “paracetamol”."}
+          </EmptyState>
+        ) : (
+          <EmptyState
+            icon={PackageOpen}
+            title="No surplus medicines listed right now"
+            action={
+              <Link href={signedIn ? "/listings" : SIGN_UP_HREF} className={cn(buttonVariants(), "bg-emerald-800 text-white hover:bg-emerald-900")}>
+                {signedIn ? "List your surplus" : "Register your clinic"}
+              </Link>
+            }
+          >
+            Clinics list what they have too much of here. Be the first to share yours.
+          </EmptyState>
+        )
+      )}
+
+      <ul className={cn("grid gap-2 transition-opacity", loading && !loadingMore && items.length > 0 && "opacity-60")} aria-busy={loading || loadingMore}>
         {items.map((item) => (
           <li key={item.offer.id}>
             <button
@@ -142,7 +203,9 @@ export function OfferBrowser({ signedIn, onRequested }: { signedIn: boolean; onR
 
       {items.length < total && (
         <div className="mt-4 flex justify-center">
-          <Button variant="outline" onClick={loadMore} disabled={loading}>{loading ? "Loading…" : "Load more"}</Button>
+          <Button variant="outline" onClick={loadMore} disabled={loading || loadingMore}>
+            {loadingMore ? <><Spinner /> Loading…</> : `Load more (${total - items.length} left)`}
+          </Button>
         </div>
       )}
 
