@@ -159,6 +159,16 @@
     border-radius: 12px;
     box-shadow: 0 1px 2px rgb(40 35 20 / 0.04);
   }
+
+  /* Native <select> with our own chevron, so the arrow gets the same inset as the text
+     (the browser's arrow sits flush right). Pair with pr-8. */
+  .select-chevron {
+    appearance: none;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 256 256'%3E%3Cpath fill='none' stroke='%236b6a62' stroke-linecap='round' stroke-linejoin='round' stroke-width='24' d='M208 96l-80 80-80-80'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 0.625rem center;
+    background-size: 0.875rem;
+  }
 }
 
 ::selection {

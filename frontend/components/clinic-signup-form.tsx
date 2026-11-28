@@ -89,7 +89,7 @@ export function ClinicSignupForm() {
         </label>
         <label className="grid gap-1 text-sm">
           Clinic type
-          <select className={fieldClass} name="owner_type" defaultValue="" required>
+          <select className={`select-chevron pr-9 ${fieldClass}`} name="owner_type" defaultValue="" required>
             <option value="" disabled>Select type</option>
             <option value="public">Public</option>
             <option value="ngo">NGO</option>
