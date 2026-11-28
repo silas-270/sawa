@@ -2,13 +2,14 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ChevronDown } from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { AuthLinks } from "@/components/auth-links";
 import { api } from "@/lib/sawa/client";
 import { useDataVersion, useLoader, useSession } from "@/lib/sawa/hooks";
+import { SEEN_EVENT, unreadTotal } from "@/lib/sawa/seen";
 
 // The pill nav buttons from the original design – keep this styling.
 const pillClass =
@@ -20,11 +21,19 @@ export function SiteHeader() {
   const { signedIn, facility, loading } = useSession();
   const [menuOpen, setMenuOpen] = useState(false);
   const version = useDataVersion();
-  const inbox = useLoader(() => (signedIn ? api.getInbox() : Promise.resolve(null)), [signedIn, pathname, version]);
-  const actionCount = inbox.data?.actionCount ?? 0;
+  // Badge = sum of the orange "new" circles on My listings (active listings only).
+  const listings = useLoader(() => (signedIn ? api.myListings() : Promise.resolve(null)), [signedIn, pathname, version]);
+  const [, setSeenVersion] = useState(0); // re-render when cards are marked read
+  useEffect(() => {
+    const h = () => setSeenVersion((v) => v + 1);
+    window.addEventListener(SEEN_EVENT, h);
+    return () => window.removeEventListener(SEEN_EVENT, h);
+  }, []);
+  const active = listings.data ? [...listings.data.offers, ...listings.data.demands].filter((l) => l.status === "active") : [];
+  const actionCount = facility ? unreadTotal(facility.id, active) : 0;
 
   const nav = [
-    { href: "/", label: "Medicines", badge: 0 },
+    { href: "/", label: "Browse", badge: 0 },
     ...(signedIn
       ? [
           { href: "/listings", label: "My listings", badge: actionCount },
@@ -54,7 +63,7 @@ export function SiteHeader() {
             >
               {item.label}
               {item.badge > 0 && (
-                <span className="ml-1 rounded-full bg-emerald-800 px-1.5 text-xs text-white" aria-label={`${item.badge} need your action`}>
+                <span className="ml-1 rounded-full bg-emerald-800 px-1.5 text-xs text-white" aria-label={`${item.badge} new on My listings`}>
                   {item.badge}
                 </span>
               )}

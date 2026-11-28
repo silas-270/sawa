@@ -53,7 +53,7 @@ export function ReachOutForm({
     return (
       <p role="status" className="rounded-lg bg-emerald-50 p-3 text-sm text-emerald-900">
         Message sent to {to}. You&apos;ll find the conversation and their answer under{" "}
-        <Link href="/listings#messages" className="font-medium underline underline-offset-2">My listings</Link>.
+        <Link href="/listings" className="font-medium underline underline-offset-2">My listings</Link>.
       </p>
     );
   }

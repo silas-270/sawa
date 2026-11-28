@@ -118,11 +118,31 @@ export type Inbox = {
 }
 
 /** Matching counterpart listings for one of my listings (from the feed). */
-export type ListingMatches = { matches: FeedItem[] }
-export type MyListings = {
-  offers: (OfferWithDetails & ListingMatches)[]
-  demands: (DemandWithProduct & ListingMatches)[]
+/**
+ * One clinic in the contact list of a listing – a possible match OR an ongoing contact, never both.
+ *   incoming = they reached out to me → I accept/decline
+ *   accepted = agreed → hand-over (recipient confirms receipt)
+ *   outgoing = I reached out → waiting for them
+ *   possible = matching listing, no contact yet → I can reach out
+ */
+export type ContactState = 'incoming' | 'accepted' | 'outgoing' | 'possible'
+export type ListingContact = {
+  key: string
+  state: ContactState
+  partner: PartnerFacility
+  theirQuantity: number // what they have (for my need) / what they need (for my surplus)
+  distance_km: number | null
+  score: number | null // ranking score of the match (null if unknown)
+  feed: FeedItem | null // for "reach out" on possible matches
+  match: InboxItem | null // for accept/decline/received/email on contacts
 }
+export type ListingContacts = { matches: FeedItem[]; contacts: ListingContact[] }
+export type MyListings = {
+  offers: (OfferWithDetails & ListingContacts)[]
+  demands: (DemandWithProduct & ListingContacts)[]
+}
+
+const contactOrder: Record<ContactState, number> = { incoming: 0, accepted: 1, outgoing: 2, possible: 3 }
 
 // ─── Helpers ────────────────────────────────────────────────────────────
 function unwrap<T>(res: { data: T | null; error: unknown }): T {
@@ -337,11 +357,51 @@ export function createSawaApi(supabase: SupabaseClient<Database>) {
     },
 
     /** My offers & demands, each with the matching listings of other clinics (from the feed). */
+    /** My offers & demands, each with one merged, relevance-sorted contact list (matches + ongoing contacts). */
     async myListings(): Promise<MyListings> {
-      const [offers, demands, feed] = await Promise.all([api.myOffers(), api.myDemands(), api.getFeed(100)])
+      const [offers, demands, feed, inbox] = await Promise.all([api.myOffers(), api.myDemands(), api.getFeed(100), api.getInbox()])
+      const open = [...inbox.received, ...inbox.sent, ...inbox.active]
+
+      function contactsFor(side: 'offer' | 'demand', listingId: string): ListingContact[] {
+        const myKey = side === 'offer' ? 'offer_id' : 'demand_id'
+        const theirSide = side === 'offer' ? 'demand' : 'offer'
+        const feedItems = feed.filter((f) => f[side].id === listingId)
+        const fromMatches: ListingContact[] = open
+          .filter((m) => m[myKey] === listingId)
+          .map((m) => {
+            const f = feedItems.find((x) => x[theirSide].id === m[theirSide].id) ?? null
+            return {
+              key: m.id,
+              state: m.status === 'accepted' ? 'accepted' : m.sentByMe ? 'outgoing' : 'incoming',
+              partner: m.partner,
+              theirQuantity: m[theirSide].quantity,
+              distance_km: f?.distance_km ?? null,
+              score: f?.score ?? null,
+              feed: f,
+              match: m,
+            }
+          })
+        const contacted = new Set(fromMatches.map((c) => c.match![theirSide].id))
+        const possible: ListingContact[] = feedItems
+          .filter((f) => !contacted.has(f[theirSide].id))
+          .map((f) => ({
+            key: `${f.offer.id}:${f.demand.id}`,
+            state: 'possible',
+            partner: { ...f.partner, contact_mail: null },
+            theirQuantity: f[theirSide].quantity,
+            distance_km: f.distance_km,
+            score: f.score,
+            feed: f,
+            match: null,
+          }))
+        return [...fromMatches, ...possible].sort(
+          (a, b) => contactOrder[a.state] - contactOrder[b.state] || (b.score ?? 0) - (a.score ?? 0),
+        )
+      }
+
       return {
-        offers: offers.map((o) => ({ ...o, matches: feed.filter((f) => f.offer.id === o.id) })),
-        demands: demands.map((d) => ({ ...d, matches: feed.filter((f) => f.demand.id === d.id) })),
+        offers: offers.map((o) => ({ ...o, matches: feed.filter((f) => f.offer.id === o.id), contacts: contactsFor('offer', o.id) })),
+        demands: demands.map((d) => ({ ...d, matches: feed.filter((f) => f.demand.id === d.id), contacts: contactsFor('demand', d.id) })),
       }
     },
 

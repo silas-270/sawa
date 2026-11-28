@@ -16,12 +16,12 @@ Hackathon-MVP: Medizinische Einrichtungen bieten **überschüssige Medikamente**
 | Route | Inhalt | Login |
 |---|---|---|
 | `/` | Intro (ausgeloggt) · **Available medicines** (Suche, Filter, Sortierung, „Load more“) · Klick → Detail-Overlay mit *Reach out* (Menge + kurze Nachricht) | öffentlich |
-| `/listings` | *+ New listing* (Dialog, Produkt-Autovervollständigung aus dem WHO-Katalog) · **Messages** (aufklappbar: Received / In progress / Sent / History, Buttons *Accept*, *Decline*, *Email*) · *My needs* / *My surplus* mit passenden Kliniken + *Reach out* · *Closed* | 🔒 |
+| `/listings` | *+ New listing* (Dialog, Produkt-Autovervollständigung aus dem WHO-Katalog) · *My needs* / *My surplus* als Karten (je 5 + „Show more“, Sortierung pro Abschnitt) · *History* (geschlossene Listings, aufklappbar) – Details s. „My listings“ unten | 🔒 |
 | `/account` | Klinikdaten + Standort · Login ändern · Account löschen | 🔒 |
 | `/sign-up` (+ `/sign-up/map` im iframe, `/sign-up/confirm` für den Mail-Link) | Registrierung mit Karten-Pin (OpenStreetMap/Leaflet, optional Google Maps) | – |
 | Login | **noch keine Seite** – „Log in“ ist deaktiviert (`LOGIN_HREF = null` in `lib/sawa/client.ts`) | – |
 
-Header: „Sawa“ + Pill-Nav (*Medicines*, *My listings* mit Badge = Anzahl Anfragen, die eine Aktion brauchen) + rechts *Log in*/*Register clinic* bzw. Klinikname-Menü (*Account*, *Log out*). Footer: WHO-eEML-Quellenangabe (Pflicht). Layout-Logik in `components/app-shell.tsx`.
+Header: „Sawa“ + Pill-Nav (*Browse*, *My listings* mit Badge = Summe der ungelesenen Neuigkeiten, s. u.) + rechts *Log in*/*Register clinic* bzw. Klinikname-Menü (*Account*, *Log out*). Footer: WHO-eEML-Quellenangabe (Pflicht). Layout-Logik in `components/app-shell.tsx`.
 
 **Kontakt-Flow:** Nur die **erste** Kontaktaufnahme hat ein Textfeld (`matches.message`). Danach läuft alles per Mail (`mailto:`-Button). Die Kontakt-Mail liegt in `facility_contacts` und ist per RLS nur sichtbar für: die Klinik, die mich kontaktiert hat, und Partner nach *Accept*.
 
@@ -34,7 +34,7 @@ frontend/                # Next.js 16 + shadcn (base-ui) – eigene Regeln: fron
     app-shell.tsx, site-header.tsx, site-footer.tsx, auth-links.tsx, require-login.tsx
     offer-detail-dialog.tsx, reach-out-form.tsx, product-combobox.tsx, clinic-signup-form.tsx
     home/                # home.tsx, offer-browser.tsx
-    listings/            # listings-page.tsx, messages.tsx, new-listing-form.tsx, listing-list.tsx
+    listings/            # listings-page.tsx, new-listing-form.tsx, listing-list.tsx (Karten, Kontakte, Sortierung, History)
     account/             # account-page.tsx
   lib/sawa/
     config.ts            # Supabase-URL + Publishable Key (Env-Vars NEXT_PUBLIC_SUPABASE_* mit Projekt-Defaults)
@@ -42,6 +42,7 @@ frontend/                # Next.js 16 + shadcn (base-ui) – eigene Regeln: fron
     client.ts            # DER Browser-Client + `api` + Auth-Routen (SIGN_UP_HREF, LOGIN_HREF)
     hooks.ts             # useSession, useLoader, useDebounced, notifyDataChanged/useDataVersion
     format.ts            # Mengen, Ablaufdatum, km, Labels, Match-Begründungen
+    seen.ts              # Gelesen-Status je Listing (localStorage) → orange Kreise + Header-Badge
     api.ts               # typisierter API-Wrapper (createSawaApi) ← Komponenten nutzen NUR das
     database.types.ts    # generierte TS-Typen (beim Schema-Update hierhin neu generieren)
 backend/
@@ -49,6 +50,13 @@ backend/
     migrations/          # Schema-Historie (alle bereits auf dem Projekt angewendet) – Quelle der Wahrheit
     seed.sql             # Demo-Daten inkl. Demo-Logins (wiederholbar)
 ```
+
+### My listings (Karten)
+
+- Karte = ein Listing: Name, Streifen links (Need: Dringlichkeit rot/amber/grau · Surplus: grün, amber wenn bald ablaufend), Icon vor der Menge (↓ blau = Need, ↑ grün = Surplus), rechts Button „x matches“ mit Avataren. **Immer zugeklappt** beim Laden.
+- Aufgeklappt: eine Zeile je Klinik. Menge als `angefragt/meine Menge` (bei bloßen Matches: max. möglich), grün = alles, amber ≥ 50 %, rot < 50 %. Aktionen je Zustand: *Reach out* · *Decline*/*Accept* · *Received* (nur Empfänger) + *Cancel* · *Withdraw*. Erste Nachricht als Box darunter.
+- **Neuigkeiten** (neue Nachricht, neues Match, Anfrage angenommen) → oranger Kreis mit Anzahl am Matches-Button; Klick darauf = gelesen. Gespeichert in `localStorage` je Facility (`lib/sawa/seen.ts`, nur pro Gerät). Beim allerersten Besuch zählen nur Nachrichten/Zusagen, nicht alle bestehenden Matches. Header-Badge = Summe aller Kreise.
+- Sortierung „Relevance“: Neues zuerst → offene Anfragen → Dringlichkeit bzw. Ablauf → neueste.
 
 ## Backend: Supabase
 
@@ -77,7 +85,7 @@ Daten werden **client-seitig** geladen (Pages sind dünne Server-Components, die
 | Feed | `getFeed(n)` → `FeedItem[]`: `direction`, `score`, `factors`, `distance_km`, `offer`, `demand`, `product`, `partner`, `match` |
 | Browse (**öffentlich**) | `browseOffers({ query, unit, expiresAfter, maxKm, sort, limit, offset })` → `{ items, total }` (RPC `browse_offers`: nur öffentliche Felder, ohne Kontakt-Mail/Koordinaten; eingeloggt ohne eigene Angebote + mit `distance_km`) |
 | Matches | `requestOffer(offerId, qty?, message?)` (legt Demand bei Bedarf selbst an), `proposeMatch(offerId, demandId, qty?, message?)`, `acceptMatch`, `rejectMatch`, `cancelMatch`, `completeMatch`, `myMatches(status?)` (Partner inkl. `contact_mail`, falls sichtbar) |
-| My listings | `getInbox()` → `{ received, sent, active, history, actionCount }`, `myListings()` (Offers/Demands + passende `matches` aus dem Feed) |
+| My listings | `myListings()` → Offers/Demands, je mit `contacts: ListingContact[]` (Matches + laufende Kontakte zusammengeführt, `state`: `incoming` \| `accepted` \| `outgoing` \| `possible`, sortiert) · `getInbox()` → `{ received, sent, active, history, actionCount }` |
 
 Alle Funktionen werfen bei Fehlern. `facility_id` wird nie mitgeschickt – die DB setzt sie auf den eingeloggten User.
 
@@ -133,7 +141,7 @@ proposed ──accept──▶ accepted ──complete──▶ completed  (Meng
 - **Vorschlagen:** beide Seiten (`propose_match`), Menge default `min(offer, demand)`. Pro Paar nur ein offener Match.
 - **Annehmen/Ablehnen:** nur die Gegenseite. **Abbrechen:** beide, bis `completed`. **Abschließen:** nur der Empfänger (Demand-Besitzer) bestätigt den Erhalt.
 - Alle Übergänge laufen über `transition_match` (eine Regeltabelle im Code → dort erweitern). Direkte Updates auf `matches` sind per RLS gesperrt; sehen können einen Match nur die zwei beteiligten Einrichtungen.
-- Noch nicht drin: Menge beim Annehmen reservieren, Benachrichtigungen (Realtime auf `matches`), Chat/Kontakt.
+- Noch nicht drin: Menge beim Annehmen reservieren, Realtime auf `matches` (neue Anfragen erscheinen erst nach Reload), offene Matches beim Schließen eines Listings automatisch abbrechen.
 
 ## Berechtigungen (RLS)
 
