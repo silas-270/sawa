@@ -53,9 +53,9 @@ function AccountSkeleton() {
     <LoadingRegion label="Loading your account" className="grid gap-8">
       <div className="flex items-center gap-4">
         <Skeleton className="size-14 rounded-full" />
-        <div className="grid flex-1 gap-2">
-          <Skeleton className="h-7 w-56" />
-          <Skeleton className="h-4 w-72" />
+        <div className="grid min-w-0 flex-1 gap-2">
+          <Skeleton className="h-7 w-56 max-w-full" />
+          <Skeleton className="h-4 w-72 max-w-full" />
         </div>
       </div>
       {[4, 2].map((fields, i) => (
@@ -107,7 +107,7 @@ function Greeting({ facility }: { facility: MyFacility }) {
 /** One topic inside a card: icon + heading, content below. */
 function Topic({ icon, title, children }: { icon: ReactNode; title: string; children: ReactNode }) {
   return (
-    <div className="grid gap-4 p-6">
+    <div className="grid min-w-0 gap-4 p-5 sm:p-6">
       <h2 className="flex items-center gap-2 text-lg font-semibold">
         <span className="grid size-8 place-items-center rounded-full bg-(--brand-tint) text-(--brand) [&_svg]:size-4">{icon}</span>
         {title}
@@ -225,7 +225,7 @@ function FacilityForm({ facility, onSaved }: { facility: MyFacility; onSaved: (f
         <LocationField value={location} onChange={(pin) => { setLocation(pin); changed(); }} />
       </Topic>
 
-      <div className="flex flex-wrap items-center justify-end gap-3 rounded-b-xl bg-(--paper) px-6 py-4">
+      <div className="flex flex-wrap items-center justify-end gap-3 rounded-b-xl bg-(--paper) px-5 py-4 sm:px-6">
         <div className="mr-auto" aria-live="polite">
           {msg ? <Status msg={msg} /> : dirty && <p className="text-sm text-(--ochre-ink)">You have unsaved changes.</p>}
         </div>

@@ -31,7 +31,7 @@ function DialogOverlay({
     <DialogPrimitive.Backdrop
       data-slot="dialog-overlay"
       className={cn(
-        "fixed inset-0 isolate z-50 bg-black/10 duration-100 supports-backdrop-filter:backdrop-blur-xs data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0",
+        "fixed inset-0 isolate z-50 bg-(--ink)/25 duration-200 supports-backdrop-filter:backdrop-blur-[2px] data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0",
         className
       )}
       {...props}
@@ -53,7 +53,12 @@ function DialogContent({
       <DialogPrimitive.Popup
         data-slot="dialog-content"
         className={cn(
-          "fixed top-1/2 left-1/2 z-50 grid w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-4 rounded-xl bg-popover p-4 text-sm text-popover-foreground ring-2 ring-border duration-100 outline-none sm:max-w-sm data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95",
+          // Phone: bottom sheet (full width, slides up, grab handle). ≥ sm: centered card.
+          "fixed z-50 grid gap-5 overflow-x-hidden overflow-y-auto overscroll-contain border-2 border-(--border) bg-popover text-sm text-popover-foreground shadow-[0_-8px_30px_rgb(28_36_32/0.12)] outline-none",
+          "inset-x-0 bottom-0 max-h-[92dvh] rounded-t-3xl border-b-0 px-5 pt-7 pb-[max(1.5rem,env(safe-area-inset-bottom))] duration-300 ease-out",
+          "before:absolute before:top-2.5 before:left-1/2 before:h-1 before:w-10 before:-translate-x-1/2 before:rounded-full before:bg-(--rule)",
+          "sm:inset-x-auto sm:bottom-auto sm:top-1/2 sm:left-1/2 sm:max-h-[calc(100dvh-3rem)] sm:w-full sm:max-w-md sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-2xl sm:border-b-2 sm:p-6 sm:shadow-[0_12px_40px_rgb(28_36_32/0.14)] sm:duration-150 sm:before:hidden",
+          "data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0 max-sm:data-open:slide-in-from-bottom max-sm:data-closed:slide-out-to-bottom sm:data-open:zoom-in-95 sm:data-closed:zoom-out-95",
           className
         )}
         {...props}
@@ -65,7 +70,7 @@ function DialogContent({
             render={
               <Button
                 variant="ghost"
-                className="absolute top-2 right-2"
+                className="absolute top-3 right-3 rounded-full bg-(--paper) text-(--ink-soft) hover:bg-(--paper-deep) sm:top-4 sm:right-4"
                 size="icon-sm"
               />
             }
@@ -103,7 +108,7 @@ function DialogFooter({
     <div
       data-slot="dialog-footer"
       className={cn(
-        "-mx-4 -mb-4 flex flex-col-reverse gap-2 rounded-b-xl border-t bg-muted/50 p-4 sm:flex-row sm:justify-end",
+        "-mx-5 -mb-6 flex flex-col-reverse gap-2 border-t bg-(--paper) px-5 py-4 sm:-mx-6 sm:-mb-6 sm:flex-row sm:justify-end sm:rounded-b-2xl sm:px-6",
         className
       )}
       {...props}
@@ -123,7 +128,7 @@ function DialogTitle({ className, ...props }: DialogPrimitive.Title.Props) {
     <DialogPrimitive.Title
       data-slot="dialog-title"
       className={cn(
-        "font-heading text-base leading-none font-medium",
+        "pr-8 font-heading text-xl leading-tight font-semibold tracking-tight",
         className
       )}
       {...props}

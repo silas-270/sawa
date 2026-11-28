@@ -3,7 +3,7 @@
 import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
 import { SiteFooter } from "@/components/site-footer";
-import { SiteHeader } from "@/components/site-header";
+import { MobileTabBar, SiteHeader } from "@/components/site-header";
 import { useLiveUpdates } from "@/lib/sawa/hooks";
 import { cn } from "@/lib/utils";
 
@@ -23,6 +23,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       <>
         <SiteHeader />
         {children}
+        <MobileTabBar />
       </>
     );
   }
@@ -32,14 +33,16 @@ export function AppShell({ children }: { children: ReactNode }) {
         <SiteHeader />
         <main className="flex-1">{children}</main>
         <SiteFooter />
+        <MobileTabBar />
       </>
     );
   }
   return (
     <>
       <SiteHeader />
-      <main className={cn("mx-auto w-full flex-1 px-5 py-8 sm:px-8 sm:py-10", pathname === "/inventory" ? "max-w-7xl" : "max-w-5xl")}>{children}</main>
+      <main className={cn("mx-auto w-full flex-1 px-4 py-6 sm:px-8 sm:py-10", pathname === "/inventory" ? "max-w-7xl" : "max-w-5xl")}>{children}</main>
       <SiteFooter />
+      <MobileTabBar />
     </>
   );
 }

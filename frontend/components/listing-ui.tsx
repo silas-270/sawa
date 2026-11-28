@@ -15,6 +15,8 @@ import { ClinicPhoto } from "@/components/clinic-photo";
 /** Primary / secondary button colors (on top of shadcn's Button). */
 export const primary = "bg-(--brand) text-white hover:bg-(--brand-ink)";
 export const secondary = "bg-card hover:bg-(--paper-deep)";
+/** Main action inside a dialog: big, full-width thumb target on phones, normal button from sm up. */
+export const sheetAction = "h-12 w-full gap-2 rounded-xl text-base sm:h-10 sm:w-auto sm:justify-self-start sm:rounded-lg sm:px-4 sm:text-sm";
 
 export type ListingProduct = { name: string; base_unit: string; attributes?: unknown };
 
