@@ -81,6 +81,14 @@ export type InboxItem = MatchWithDetails & {
   sentByMe: boolean
 }
 
+/** Data behind the clinic profile card (logged in only). */
+export type ClinicProfile = {
+  facility: PartnerFacility // contact_mail only if I'm allowed to see it
+  distance_km: number | null // null for my own clinic or missing coordinates
+  offers: (Offer & { product: Product })[] // active and not expired, expiring first
+  demands: DemandWithProduct[] // active, newest first
+}
+
 export type BrowseSort = 'expiry' | 'distance' | 'quantity'
 
 export type BrowseOptions = {
@@ -118,11 +126,31 @@ export type Inbox = {
 }
 
 /** Matching counterpart listings for one of my listings (from the feed). */
-export type ListingMatches = { matches: FeedItem[] }
-export type MyListings = {
-  offers: (OfferWithDetails & ListingMatches)[]
-  demands: (DemandWithProduct & ListingMatches)[]
+/**
+ * One clinic in the contact list of a listing – a possible match OR an ongoing contact, never both.
+ *   incoming = they reached out to me → I accept/decline
+ *   accepted = agreed → hand-over (recipient confirms receipt)
+ *   outgoing = I reached out → waiting for them
+ *   possible = matching listing, no contact yet → I can reach out
+ */
+export type ContactState = 'incoming' | 'accepted' | 'outgoing' | 'possible'
+export type ListingContact = {
+  key: string
+  state: ContactState
+  partner: PartnerFacility
+  theirQuantity: number // what they have (for my need) / what they need (for my surplus)
+  distance_km: number | null
+  score: number | null // ranking score of the match (null if unknown)
+  feed: FeedItem | null // for "reach out" on possible matches
+  match: InboxItem | null // for accept/decline/received/email on contacts
 }
+export type ListingContacts = { matches: FeedItem[]; contacts: ListingContact[] }
+export type MyListings = {
+  offers: (OfferWithDetails & ListingContacts)[]
+  demands: (DemandWithProduct & ListingContacts)[]
+}
+
+const contactOrder: Record<ContactState, number> = { incoming: 0, accepted: 1, outgoing: 2, possible: 3 }
 
 // ─── Helpers ────────────────────────────────────────────────────────────
 function unwrap<T>(res: { data: T | null; error: unknown }): T {
@@ -151,6 +179,25 @@ export function createSawaApi(supabase: SupabaseClient<Database>) {
     onAuthChange(cb: (signedIn: boolean) => void): () => void {
       const { data } = supabase.auth.onAuthStateChange((_event, session) => cb(!!session))
       return () => data.subscription.unsubscribe()
+    },
+
+    /**
+     * Live updates: calls cb whenever matches/offers/demands visible to me change
+     * (Supabase Realtime, filtered by RLS), and once after every (re)connect so
+     * changes missed while offline are caught up. Returns an unsubscribe function.
+     */
+    onDataChange(cb: () => void): () => void {
+      const channel = supabase.channel(`sawa-live-${Math.random().toString(36).slice(2)}`)
+      for (const table of ['matches', 'offers', 'demands'] as const) {
+        channel.on('postgres_changes', { event: '*', schema: 'public', table }, () => cb())
+      }
+      let connectedBefore = false
+      channel.subscribe((status) => {
+        if (status !== 'SUBSCRIBED') return
+        if (connectedBefore) cb()
+        connectedBefore = true
+      })
+      return () => { void supabase.removeChannel(channel) }
     },
 
     // ── Account (1 account = 1 facility) ──────────────────────────────
@@ -200,6 +247,36 @@ export function createSawaApi(supabase: SupabaseClient<Database>) {
     async deleteAccount() {
       unwrap(await supabase.rpc('delete_my_account'))
       await supabase.auth.signOut({ scope: 'local' })
+    },
+
+    // ── Clinic profile (any facility) ─────────────────────────────────
+    async getClinicProfile(facilityId: string): Promise<ClinicProfile> {
+      const me = await myId()
+      const today = new Date().toISOString().slice(0, 10)
+      const [facilityRes, offersRes, demandsRes, distanceRes] = await Promise.all([
+        supabase.from('facilities').select('*, contact:facility_contacts(contact_mail)').eq('id', facilityId).single(),
+        supabase
+          .from('offers')
+          .select('*, product:products!inner(*)')
+          .eq('facility_id', facilityId)
+          .eq('status', 'active')
+          .or(`expiry_date.is.null,expiry_date.gte.${today}`)
+          .order('expiry_date', { ascending: true, nullsFirst: false }),
+        supabase
+          .from('demands')
+          .select('*, product:products!inner(*)')
+          .eq('facility_id', facilityId)
+          .eq('status', 'active')
+          .order('created_at', { ascending: false }),
+        me === facilityId ? null : supabase.rpc('facility_distance', { a: me, b: facilityId }),
+      ])
+      const { contact, ...facility } = unwrap(facilityRes) as unknown as Facility & { contact: { contact_mail: string | null } | null }
+      return {
+        facility: { ...facility, contact_mail: contact?.contact_mail ?? null },
+        distance_km: distanceRes ? unwrap(distanceRes) : null,
+        offers: unwrap(offersRes) as unknown as ClinicProfile['offers'],
+        demands: unwrap(demandsRes) as unknown as ClinicProfile['demands'],
+      }
     },
 
     // ── Products (shared catalogue) ───────────────────────────────────
@@ -337,11 +414,51 @@ export function createSawaApi(supabase: SupabaseClient<Database>) {
     },
 
     /** My offers & demands, each with the matching listings of other clinics (from the feed). */
+    /** My offers & demands, each with one merged, relevance-sorted contact list (matches + ongoing contacts). */
     async myListings(): Promise<MyListings> {
-      const [offers, demands, feed] = await Promise.all([api.myOffers(), api.myDemands(), api.getFeed(100)])
+      const [offers, demands, feed, inbox] = await Promise.all([api.myOffers(), api.myDemands(), api.getFeed(100), api.getInbox()])
+      const open = [...inbox.received, ...inbox.sent, ...inbox.active]
+
+      function contactsFor(side: 'offer' | 'demand', listingId: string): ListingContact[] {
+        const myKey = side === 'offer' ? 'offer_id' : 'demand_id'
+        const theirSide = side === 'offer' ? 'demand' : 'offer'
+        const feedItems = feed.filter((f) => f[side].id === listingId)
+        const fromMatches: ListingContact[] = open
+          .filter((m) => m[myKey] === listingId)
+          .map((m) => {
+            const f = feedItems.find((x) => x[theirSide].id === m[theirSide].id) ?? null
+            return {
+              key: m.id,
+              state: m.status === 'accepted' ? 'accepted' : m.sentByMe ? 'outgoing' : 'incoming',
+              partner: m.partner,
+              theirQuantity: m[theirSide].quantity,
+              distance_km: f?.distance_km ?? null,
+              score: f?.score ?? null,
+              feed: f,
+              match: m,
+            }
+          })
+        const contacted = new Set(fromMatches.map((c) => c.match![theirSide].id))
+        const possible: ListingContact[] = feedItems
+          .filter((f) => !contacted.has(f[theirSide].id))
+          .map((f) => ({
+            key: `${f.offer.id}:${f.demand.id}`,
+            state: 'possible',
+            partner: { ...f.partner, contact_mail: null },
+            theirQuantity: f[theirSide].quantity,
+            distance_km: f.distance_km,
+            score: f.score,
+            feed: f,
+            match: null,
+          }))
+        return [...fromMatches, ...possible].sort(
+          (a, b) => contactOrder[a.state] - contactOrder[b.state] || (b.score ?? 0) - (a.score ?? 0),
+        )
+      }
+
       return {
-        offers: offers.map((o) => ({ ...o, matches: feed.filter((f) => f.offer.id === o.id) })),
-        demands: demands.map((d) => ({ ...d, matches: feed.filter((f) => f.demand.id === d.id) })),
+        offers: offers.map((o) => ({ ...o, matches: feed.filter((f) => f.offer.id === o.id), contacts: contactsFor('offer', o.id) })),
+        demands: demands.map((d) => ({ ...d, matches: feed.filter((f) => f.demand.id === d.id), contacts: contactsFor('demand', d.id) })),
       }
     },
 

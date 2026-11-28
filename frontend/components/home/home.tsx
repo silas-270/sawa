@@ -16,7 +16,7 @@ export function Home() {
       {!loading && !signedIn && (
         <section className="flex flex-wrap items-center justify-between gap-4 rounded-xl border bg-card p-6">
           <div>
-            <h1 className="text-2xl font-semibold tracking-tight">Share surplus medicines before they expire.</h1>
+            <h2 className="text-2xl font-semibold tracking-tight">Share surplus medicines before they expire.</h2>
             <p className="mt-1 text-muted-foreground">Clinics offer what they have too much of – and find what they are missing nearby.</p>
           </div>
           <Link href={SIGN_UP_HREF} className={cn(buttonVariants({ size: "lg" }), "bg-emerald-800 text-white hover:bg-emerald-900")}>

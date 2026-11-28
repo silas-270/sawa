@@ -4,11 +4,14 @@ import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { LocationField } from "@/components/location-field";
 import { RequireLogin } from "@/components/require-login";
+import { ErrorState, LoadingRegion, Skeleton, Spinner } from "@/components/states";
 import { api } from "@/lib/sawa/client";
 import { errorMessage, useLoader } from "@/lib/sawa/hooks";
 import { ownerTypeLabel } from "@/lib/sawa/format";
 import type { MyFacility, OwnerType } from "@/lib/sawa/api";
+import type { ClinicLocation } from "@/lib/clinic-location";
 
 const card = "grid gap-4 rounded-xl border bg-card p-5";
 
@@ -16,7 +19,7 @@ export function AccountPage() {
   return (
     <div className="grid gap-8">
       <h1 className="text-3xl font-semibold tracking-tight">Account</h1>
-      <RequireLogin what="manage your account">
+      <RequireLogin what="manage your account" fallback={<AccountSkeleton />}>
         <AccountSections />
       </RequireLogin>
     </div>
@@ -25,8 +28,8 @@ export function AccountPage() {
 
 function AccountSections() {
   const facility = useLoader(() => api.getMyFacility(), []);
-  if (facility.loading && !facility.data) return <p className="text-sm text-muted-foreground">Loading…</p>;
-  if (facility.error) return <p role="alert" className="text-sm text-destructive">{facility.error}</p>;
+  if (facility.error && !facility.data) return <ErrorState message={facility.error} onRetry={facility.reload} />;
+  if (!facility.data) return <AccountSkeleton />;
   return (
     <>
       <FacilityForm facility={facility.data!} />
@@ -36,24 +39,36 @@ function AccountSections() {
   );
 }
 
+function AccountSkeleton() {
+  return (
+    <LoadingRegion label="Loading your account" className="grid gap-8">
+      {[5, 2].map((fields, i) => (
+        <div key={i} className={card}>
+          <Skeleton className="h-5 w-32" />
+          {Array.from({ length: fields }, (_, j) => (
+            <span key={j} className="grid gap-1.5">
+              <Skeleton className="h-3.5 w-24" />
+              <Skeleton className="h-8 w-full" />
+            </span>
+          ))}
+          <Skeleton className="h-8 w-20" />
+        </div>
+      ))}
+    </LoadingRegion>
+  );
+}
+
 function Status({ msg }: { msg: { ok: boolean; text: string } | null }) {
   if (!msg) return null;
   return <p role={msg.ok ? "status" : "alert"} className={`text-sm ${msg.ok ? "text-emerald-800" : "text-destructive"}`}>{msg.text}</p>;
 }
 
 function FacilityForm({ facility }: { facility: MyFacility }) {
-  const [lat, setLat] = useState(facility.lat?.toString() ?? "");
-  const [lng, setLng] = useState(facility.lng?.toString() ?? "");
+  const [location, setLocation] = useState<ClinicLocation | null>(
+    facility.lat != null && facility.lng != null ? { lat: facility.lat, lng: facility.lng } : null,
+  );
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
-
-  function useMyLocation() {
-    if (!navigator.geolocation) return setMsg({ ok: false, text: "Your browser can't share its location." });
-    navigator.geolocation.getCurrentPosition(
-      (pos) => { setLat(pos.coords.latitude.toFixed(5)); setLng(pos.coords.longitude.toFixed(5)); setMsg(null); },
-      () => setMsg({ ok: false, text: "Location not available – enter it manually." }),
-    );
-  }
 
   async function save(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -66,8 +81,8 @@ function FacilityForm({ facility }: { facility: MyFacility }) {
         organisation_name: String(f.get("organisation_name")) || null,
         owner_type: f.get("owner_type") as OwnerType,
         contact_mail: String(f.get("contact_mail")) || null,
-        lat: lat ? Number(lat) : null,
-        lng: lng ? Number(lng) : null,
+        lat: location?.lat ?? null,
+        lng: location?.lng ?? null,
       });
       setMsg({ ok: true, text: "Saved." });
     } catch (err) {
@@ -91,14 +106,12 @@ function FacilityForm({ facility }: { facility: MyFacility }) {
         <label className="grid gap-1">Contact email (shared with clinics you match with)<Input name="contact_mail" type="email" defaultValue={facility.contact_mail ?? ""} /></label>
         <fieldset className="grid gap-1">
           <legend>Location <span className="text-muted-foreground">– used to show distances, never shown publicly</span></legend>
-          <div className="mt-1 flex flex-wrap items-end gap-2">
-            <label className="grid gap-1">Latitude<Input inputMode="decimal" value={lat} onChange={(e) => setLat(e.target.value)} className="w-36" /></label>
-            <label className="grid gap-1">Longitude<Input inputMode="decimal" value={lng} onChange={(e) => setLng(e.target.value)} className="w-36" /></label>
-            <Button type="button" variant="outline" onClick={useMyLocation}>Use my current location</Button>
+          <div className="mt-1">
+            <LocationField value={location} onChange={(pin) => { setLocation(pin); setMsg(null); }} />
           </div>
         </fieldset>
         <Status msg={msg} />
-        <Button type="submit" disabled={busy} className="justify-self-start bg-emerald-800 text-white hover:bg-emerald-900">{busy ? "Saving…" : "Save"}</Button>
+        <Button type="submit" disabled={busy} className="justify-self-start bg-emerald-800 text-white hover:bg-emerald-900">{busy ? <><Spinner /> Saving…</> : "Save"}</Button>
       </form>
     </section>
   );
@@ -135,7 +148,7 @@ function CredentialsForm() {
         <label className="grid gap-1">New email<Input name="email" type="email" autoComplete="email" /></label>
         <label className="grid gap-1">New password<Input name="password" type="password" minLength={6} autoComplete="new-password" /></label>
         <Status msg={msg} />
-        <Button type="submit" variant="outline" disabled={busy} className="justify-self-start">{busy ? "Saving…" : "Update login"}</Button>
+        <Button type="submit" variant="outline" disabled={busy} className="justify-self-start">{busy ? <><Spinner /> Saving…</> : "Update login"}</Button>
       </form>
     </section>
   );
@@ -166,7 +179,7 @@ function DangerZone() {
       {confirming ? (
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-sm font-medium">Really delete everything?</span>
-          <Button variant="destructive" disabled={busy} onClick={remove}>{busy ? "Deleting…" : "Yes, delete my account"}</Button>
+          <Button variant="destructive" disabled={busy} onClick={remove}>{busy ? <><Spinner /> Deleting…</> : "Yes, delete my account"}</Button>
           <Button variant="outline" onClick={() => setConfirming(false)}>Cancel</Button>
         </div>
       ) : (

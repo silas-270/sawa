@@ -1,19 +1,27 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { MagnifyingGlassIcon } from "@phosphor-icons/react";
-import { Badge } from "@/components/ui/badge";
+import Link from "next/link";
+import { CaretDownIcon, ChatTextIcon, MagnifyingGlassIcon, MagnifyingGlassMinusIcon, PackageIcon } from "@phosphor-icons/react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { OfferDetailDialog } from "@/components/offer-detail-dialog";
+import { ClinicName } from "@/components/clinic-profile";
+import { BigQuantity, CardStripe, ClinicAvatar, SectionLabel, SortSelect } from "@/components/listing-ui";
+import { EmptyState, ErrorState, LoadingRegion, Skeleton, Spinner } from "@/components/states";
+import { buttonVariants } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
+import { SIGN_UP_HREF } from "@/lib/sawa/client";
 import { api } from "@/lib/sawa/client";
 import { errorMessage, useDebounced } from "@/lib/sawa/hooks";
-import { expiresSoon, expiryText, km, qty } from "@/lib/sawa/format";
+import { expiresSoon, expiryText, km } from "@/lib/sawa/format";
 import type { BrowseItem, BrowseSort } from "@/lib/sawa/api";
 
 const PAGE = 20;
 const UNITS = ["tablet", "capsule", "ml", "vial", "ampoule", "sachet", "unit"];
 const selectClass = "h-8 rounded-lg border border-input bg-background px-2 text-sm";
+
+const sortLabels: Record<BrowseSort, string> = { expiry: "Expiring first", distance: "Nearest first", quantity: "Largest quantity" };
 
 function isoInDays(days: number) {
   const d = new Date();
@@ -32,6 +40,7 @@ export function OfferBrowser({ signedIn, onRequested }: { signedIn: boolean; onR
   const [items, setItems] = useState<BrowseItem[]>([]);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [selected, setSelected] = useState<BrowseItem | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
@@ -58,8 +67,11 @@ export function OfferBrowser({ signedIn, onRequested }: { signedIn: boolean; onR
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [filterKey]);
 
+  const hasFilters = !!(query.trim() || unit || minDays || maxKm);
+  function clearFilters() { setQuery(""); setUnit(""); setMinDays(""); setMaxKm(""); }
+
   async function loadMore() {
-    setLoading(true);
+    setLoadingMore(true);
     try {
       const r = await api.browseOffers({ ...filters, limit: PAGE, offset: items.length });
       setItems((cur) => [...cur, ...r.items]);
@@ -67,18 +79,17 @@ export function OfferBrowser({ signedIn, onRequested }: { signedIn: boolean; onR
     } catch (e) {
       setError(errorMessage(e));
     } finally {
-      setLoading(false);
+      setLoadingMore(false);
     }
   }
 
+  const firstLoad = loading && items.length === 0 && !error;
+
   return (
     <section aria-labelledby="available-medicines">
-      <div className="mb-4 flex flex-wrap items-end justify-between gap-2">
-        <h2 id="available-medicines" className="text-xl font-semibold tracking-tight">Available medicines</h2>
-        {!loading && !error && <span className="text-sm text-muted-foreground">{total} {total === 1 ? "offer" : "offers"}</span>}
-      </div>
+      <h1 id="available-medicines" className="mb-6 text-3xl font-semibold tracking-tight">Available medicines</h1>
 
-      <div className="mb-4 grid gap-3 rounded-xl border bg-card p-4">
+      <div className="mb-8 grid gap-3 rounded-xl border bg-card p-4">
         <label className="relative">
           <span className="sr-only">Search medicines</span>
           <MagnifyingGlassIcon weight="duotone" aria-hidden="true" className="absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
@@ -103,46 +114,119 @@ export function OfferBrowser({ signedIn, onRequested }: { signedIn: boolean; onR
               <option value="50">Within 50 km</option>
             </select>
           )}
-          <select aria-label="Sort" className={`${selectClass} ml-auto`} value={sort} onChange={(e) => setSort(e.target.value as BrowseSort)}>
-            <option value="expiry">Sort: expiring first</option>
-            {signedIn && <option value="distance">Sort: nearest first</option>}
-            <option value="quantity">Sort: largest quantity</option>
-          </select>
         </div>
       </div>
 
-      {error && <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">{error}</p>}
+      <div className="mb-3 flex items-center justify-between gap-4">
+        {firstLoad ? (
+          <Skeleton className="h-5 w-28" />
+        ) : (
+          <SectionLabel count={error ? undefined : total} refreshing={loading && <Spinner className="size-3.5" />}>
+            <span aria-live="polite">Offers</span>
+          </SectionLabel>
+        )}
+        <SortSelect
+          value={sort}
+          onChange={setSort}
+          options={signedIn ? sortLabels : { expiry: sortLabels.expiry, quantity: sortLabels.quantity }}
+        />
+      </div>
 
-      {!error && !loading && items.length === 0 && (
-        <p className="rounded-xl border bg-card p-6 text-center text-sm text-muted-foreground">No offers match your search.</p>
+      {error && <ErrorState message={error} onRetry={() => setReloadKey((k) => k + 1)} className="mb-3" />}
+
+      {firstLoad && (
+        <LoadingRegion label="Loading available medicines" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          {[0, 1, 2, 3, 4].map((i) => (
+            <div key={i} className="relative grid gap-3 overflow-hidden rounded-xl border bg-card py-4 pl-5 pr-4">
+              <CardStripe className="bg-muted" />
+              <Skeleton className="h-4.5 w-3/4" />
+              <Skeleton className="h-3.5 w-24" />
+              <Skeleton className="mt-3 h-8 w-28" />
+              <Skeleton className="h-6 w-2/3" />
+              <Skeleton className="h-8 w-full rounded-lg" />
+            </div>
+          ))}
+        </LoadingRegion>
       )}
 
-      <ul className="grid gap-2" aria-busy={loading}>
-        {items.map((item) => (
-          <li key={item.offer.id}>
-            <button
-              type="button"
-              onClick={() => setSelected(item)}
-              className="grid w-full gap-1 rounded-xl border bg-card p-4 text-left transition-colors hover:border-emerald-300 hover:bg-emerald-50/50"
-            >
-              <span className="flex flex-wrap items-baseline justify-between gap-x-4">
-                <span className="font-medium">{item.product.name}</span>
-                <span className="text-sm font-medium text-emerald-900">{qty(item.offer.quantity, item.product.base_unit)}</span>
-              </span>
-              <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
-                <span>{item.facility.name}</span>
-                {km(item.distance_km) && <span>· {km(item.distance_km)}</span>}
-                <span>· {expiryText(item.offer.expiry_date)}</span>
-                {expiresSoon(item.offer.expiry_date) && <Badge className="bg-amber-100 text-amber-950">Expiring soon</Badge>}
-              </span>
-            </button>
-          </li>
-        ))}
+      {!error && !loading && items.length === 0 && (
+        hasFilters ? (
+          <EmptyState
+            icon={MagnifyingGlassMinusIcon}
+            title={query.trim() ? `No offers for “${query.trim()}”` : "No offers match these filters"}
+            action={
+              <>
+                <Button variant="outline" onClick={clearFilters}>Clear filters</Button>
+                {signedIn && (
+                  <Link href="/listings" className={buttonVariants({ variant: "ghost" })}>Post it as a need instead</Link>
+                )}
+              </>
+            }
+          >
+            {signedIn
+              ? "Try a broader search – or post a need, and we’ll show you as soon as a clinic offers it."
+              : "Try a different spelling or the active ingredient, e.g. “paracetamol”."}
+          </EmptyState>
+        ) : (
+          <EmptyState
+            icon={PackageIcon}
+            title="No surplus medicines listed right now"
+            action={
+              <Link href={signedIn ? "/listings" : SIGN_UP_HREF} className={cn(buttonVariants(), "bg-emerald-800 text-white hover:bg-emerald-900")}>
+                {signedIn ? "List your surplus" : "Register your clinic"}
+              </Link>
+            }
+          >
+            Clinics list what they have too much of here. Be the first to share yours.
+          </EmptyState>
+        )
+      )}
+
+      <ul className={cn("grid gap-3 transition-opacity sm:grid-cols-2 lg:grid-cols-3", loading && !loadingMore && items.length > 0 && "opacity-60")} aria-busy={loading || loadingMore}>
+        {items.map((item) => {
+          const soon = expiresSoon(item.offer.expiry_date);
+          const exp = expiryText(item.offer.expiry_date);
+          const distance = km(item.distance_km);
+          return (
+            <li key={item.offer.id} className="flex">
+              <article className="group relative flex w-full flex-col gap-1 overflow-hidden rounded-xl border bg-card py-4 pl-5 pr-4 transition-colors hover:border-emerald-300 hover:bg-emerald-50/50">
+                {/* Covers the whole card; only the clinic name sits above it (no button inside a button). */}
+                <button
+                  type="button"
+                  onClick={() => setSelected(item)}
+                  aria-label={`Reach out about ${item.product.name} from ${item.facility.name}, ${exp}`}
+                  title={item.product.name}
+                  className="absolute inset-0 cursor-pointer rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+                />
+                <CardStripe className={soon ? "bg-amber-400" : "bg-emerald-600"} />
+                <span className="line-clamp-2 font-semibold">{item.product.name}</span>
+                <span className="text-xs text-muted-foreground">
+                  <span className={cn(soon && "font-medium text-amber-800")}>{exp}</span>
+                </span>
+                <span className="mt-auto pt-4 pb-3">
+                  <BigQuantity kind="surplus" quantity={item.offer.quantity} unit={item.product.base_unit} />
+                </span>
+                <span className="flex min-w-0 items-center gap-2 border-t border-border/60 pt-3 text-sm">
+                  <ClinicAvatar id={item.facility.id} name={item.facility.name} small />
+                  <span className="min-w-0 flex-1">
+                    <ClinicName facility={item.facility} className="relative z-10 truncate" />
+                  </span>
+                  {distance && <span className="shrink-0 text-xs text-muted-foreground">{distance}</span>}
+                </span>
+                <span className="mt-3 inline-flex items-center justify-center gap-1.5 rounded-lg border border-emerald-800/15 bg-emerald-50 py-1.5 text-sm font-medium text-emerald-900 transition-colors group-hover:border-emerald-800 group-hover:bg-emerald-800 group-hover:text-white">
+                  <ChatTextIcon weight="duotone" aria-hidden="true" className="size-4" /> Reach out
+                </span>
+              </article>
+            </li>
+          );
+        })}
       </ul>
 
       {items.length < total && (
-        <div className="mt-4 flex justify-center">
-          <Button variant="outline" onClick={loadMore} disabled={loading}>{loading ? "Loading…" : "Load more"}</Button>
+        <div className="mt-3 flex justify-center">
+          <Button variant="outline" className="rounded-full bg-card" onClick={loadMore} disabled={loading || loadingMore}>
+            {loadingMore ? <><Spinner /> Loading…</> : <>Show {Math.min(PAGE, total - items.length)} more <CaretDownIcon weight="duotone" aria-hidden="true" /></>}
+          </Button>
         </div>
       )}
 

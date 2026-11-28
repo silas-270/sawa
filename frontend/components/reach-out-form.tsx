@@ -4,14 +4,17 @@ import Link from "next/link";
 import { useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Spinner } from "@/components/states";
+import { ClinicName } from "@/components/clinic-profile";
 import { errorMessage, notifyDataChanged } from "@/lib/sawa/hooks";
+import type { PublicFacility } from "@/lib/sawa/api";
 
 export const textareaClass =
   "min-h-20 w-full rounded-lg border border-input bg-transparent px-2.5 py-2 text-sm outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50";
 
 /**
  * "Reach out" form: quantity + short message → onSend.
- * Used from the offer detail (request an offer) and from My listings (contact a matching clinic).
+ * Used from the offer detail (request an offer) and from Listings (contact a matching clinic).
  */
 export function ReachOutForm({
   to,
@@ -21,7 +24,7 @@ export function ReachOutForm({
   defaultQty,
   onSend,
 }: {
-  to: string;
+  to: PublicFacility;
   intent: "request" | "offer";
   unit: string;
   maxQty: number;
@@ -52,8 +55,8 @@ export function ReachOutForm({
   if (sent) {
     return (
       <p role="status" className="rounded-lg bg-emerald-50 p-3 text-sm text-emerald-900">
-        Message sent to {to}. You&apos;ll find the conversation and their answer under{" "}
-        <Link href="/listings#messages" className="font-medium underline underline-offset-2">My listings</Link>.
+        Message sent to <ClinicName facility={to} />. You&apos;ll find the conversation and their answer under{" "}
+        <Link href="/listings" className="font-medium underline underline-offset-2">Listings</Link>.
       </p>
     );
   }
@@ -68,7 +71,7 @@ export function ReachOutForm({
         </span>
       </label>
       <label className="grid gap-1 text-sm">
-        Message to {to}
+        Message to {to.name}
         <textarea
           className={textareaClass}
           maxLength={1000}
@@ -77,10 +80,10 @@ export function ReachOutForm({
           placeholder={intent === "request" ? "e.g. We could pick it up on Thursday – we have a cooler box." : "e.g. We can deliver on Monday, batch expires in March."}
         />
       </label>
-      <p className="text-xs text-muted-foreground">{to} sees this message and can email you. Everything after that happens by email.</p>
+      <p className="text-xs text-muted-foreground"><ClinicName facility={to} /> sees this message and can email you. Everything after that happens by email.</p>
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
       <Button type="submit" disabled={busy} className="justify-self-start bg-emerald-800 text-white hover:bg-emerald-900">
-        {busy ? "Sending…" : "Send"}
+        {busy ? <><Spinner /> Sending…</> : "Send"}
       </Button>
     </form>
   );

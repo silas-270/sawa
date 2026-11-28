@@ -2,6 +2,7 @@
 
 import { useId, useState } from "react";
 import { Input } from "@/components/ui/input";
+import { Spinner } from "@/components/states";
 import { api } from "@/lib/sawa/client";
 import { useDebounced, useLoader } from "@/lib/sawa/hooks";
 import type { Product } from "@/lib/sawa/api";
@@ -47,6 +48,7 @@ export function ProductCombobox({ value, onChange }: { value: Product | null; on
         onChange={(e) => { setText(e.target.value); setOpen(true); setActive(0); }}
         onFocus={() => setOpen(true)}
         onBlur={() => setTimeout(() => setOpen(false), 150)}
+        className={results.loading && query.length >= 2 ? "pr-8" : undefined}
         onKeyDown={(e) => {
           if (e.key === "ArrowDown") { e.preventDefault(); setActive((a) => Math.min(a + 1, options.length - 1)); }
           if (e.key === "ArrowUp") { e.preventDefault(); setActive((a) => Math.max(a - 1, 0)); }
@@ -54,10 +56,22 @@ export function ProductCombobox({ value, onChange }: { value: Product | null; on
           if (e.key === "Escape") setOpen(false);
         }}
       />
+      {results.loading && query.length >= 2 && (
+        <Spinner className="absolute top-1/2 right-2.5 -translate-y-1/2 text-muted-foreground" />
+      )}
+      {open && text.trim().length === 1 && (
+        <p className="absolute z-20 mt-1 w-full rounded-lg border bg-popover px-3 py-2 text-sm text-muted-foreground shadow-md">Keep typing – 1 more letter…</p>
+      )}
       {open && query.length >= 2 && (
         <ul id={listId} role="listbox" className="absolute z-20 mt-1 max-h-72 w-full overflow-auto rounded-lg border bg-popover p-1 shadow-md">
-          {results.loading && options.length === 0 && <li className="px-3 py-2 text-sm text-muted-foreground">Searching…</li>}
-          {!results.loading && options.length === 0 && <li className="px-3 py-2 text-sm text-muted-foreground">No medicine found in the WHO list.</li>}
+          {results.loading && options.length === 0 && <li className="px-3 py-2 text-sm text-muted-foreground">Searching the WHO list…</li>}
+          {results.error && <li className="px-3 py-2 text-sm text-destructive">Search failed – {results.error}</li>}
+          {!results.loading && !results.error && options.length === 0 && (
+            <li className="grid gap-0.5 px-3 py-2 text-sm">
+              <span>No medicine called “{query}” in the WHO list.</span>
+              <span className="text-muted-foreground">Try the active ingredient (INN), e.g. “paracetamol” instead of a brand name.</span>
+            </li>
+          )}
           {options.map((p, i) => (
             <li
               key={p.id}

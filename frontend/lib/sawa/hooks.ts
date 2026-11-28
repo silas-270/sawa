@@ -77,6 +77,32 @@ export function useDataVersion(): number {
   return v;
 }
 
+/**
+ * Live updates while signed in: DB changes by other clinics (and returning to the tab)
+ * → debounced notifyDataChanged(), which reloads Listings + the header badge.
+ * Mount once per tab (AppShell).
+ */
+export function useLiveUpdates() {
+  const { signedIn } = useSession();
+  useEffect(() => {
+    if (!signedIn) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    // One action (e.g. completing a match) touches several rows → reload once.
+    const changed = () => {
+      clearTimeout(timer);
+      timer = setTimeout(notifyDataChanged, 400);
+    };
+    const onVisible = () => { if (document.visibilityState === "visible") changed(); };
+    const unsubscribe = api.onDataChange(changed);
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      clearTimeout(timer);
+      unsubscribe();
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, [signedIn]);
+}
+
 export function errorMessage(e: unknown): string {
   if (e && typeof e === "object" && "message" in e) return String((e as { message: unknown }).message);
   return "Something went wrong";
