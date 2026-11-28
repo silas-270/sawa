@@ -4,6 +4,7 @@ import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
 import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
+import { useLiveUpdates } from "@/lib/sawa/hooks";
 
 /**
  * Page chrome.
@@ -13,6 +14,7 @@ import { SiteHeader } from "@/components/site-header";
  */
 export function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
+  useLiveUpdates(); // one Realtime connection per tab (header badge + My listings)
   if (pathname === "/sign-up/map") return children;
   if (pathname.startsWith("/sign-up")) {
     return (

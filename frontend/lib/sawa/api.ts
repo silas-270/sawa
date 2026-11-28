@@ -173,6 +173,25 @@ export function createSawaApi(supabase: SupabaseClient<Database>) {
       return () => data.subscription.unsubscribe()
     },
 
+    /**
+     * Live updates: calls cb whenever matches/offers/demands visible to me change
+     * (Supabase Realtime, filtered by RLS), and once after every (re)connect so
+     * changes missed while offline are caught up. Returns an unsubscribe function.
+     */
+    onDataChange(cb: () => void): () => void {
+      const channel = supabase.channel(`sawa-live-${Math.random().toString(36).slice(2)}`)
+      for (const table of ['matches', 'offers', 'demands'] as const) {
+        channel.on('postgres_changes', { event: '*', schema: 'public', table }, () => cb())
+      }
+      let connectedBefore = false
+      channel.subscribe((status) => {
+        if (status !== 'SUBSCRIBED') return
+        if (connectedBefore) cb()
+        connectedBefore = true
+      })
+      return () => { void supabase.removeChannel(channel) }
+    },
+
     // ── Account (1 account = 1 facility) ──────────────────────────────
     async signUp(email: string, password: string, facility: FacilitySignup, emailRedirectTo?: string) {
       const { data, error } = await supabase.auth.signUp({ email, password, options: { data: facility, emailRedirectTo } })

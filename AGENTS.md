@@ -73,11 +73,13 @@ const feed = useLoader(() => api.getFeed(10), [])
 
 Daten werden **client-seitig** geladen (Pages sind dünne Server-Components, die eine Client-Komponente rendern) – vermeidet `cacheComponents`/Suspense-Fallstricke mit userspezifischen Daten. `createSawaApi` nimmt auch einen `createServerClient` aus `@supabase/ssr`, falls später Server-Rendering nötig ist. Nach Änderungen an Matches/Listings `notifyDataChanged()` aufrufen (aktualisiert das Header-Badge).
 
+**Live-Updates:** `useLiveUpdates()` (einmal in `AppShell`) abonniert eingeloggt per Supabase Realtime (`postgres_changes`, RLS-gefiltert) `matches`/`offers`/`demands` und ruft gebündelt (400 ms) `notifyDataChanged()` auf – ebenso beim Zurückkehren in den Tab. *My listings* + Header-Badge laden dann neu. Browse (`/`) lädt bewusst nicht automatisch neu (würde „Load more“ zurücksetzen).
+
 ### API (`frontend/lib/sawa/api.ts`)
 
 | Bereich | Funktionen |
 |---|---|
-| Session | `getSession()`, `onAuthChange(cb)` → unsubscribe |
+| Session | `getSession()`, `onAuthChange(cb)` → unsubscribe, `onDataChange(cb)` → unsubscribe (Realtime-Signal) |
 | Account | `signUp(email, pw, facility)`, `signIn`, `signOut`, `getMyFacility`, `updateMyFacility`, `updateCredentials`, `deleteAccount` |
 | Katalog | `listProducts(query?, limit=20)`, `createProduct` |
 | Offers | `createOffer`, `updateOffer`, `closeOffer`, `deleteOffer`, `myOffers` |
@@ -141,7 +143,7 @@ proposed ──accept──▶ accepted ──complete──▶ completed  (Meng
 - **Vorschlagen:** beide Seiten (`propose_match`), Menge default `min(offer, demand)`. Pro Paar nur ein offener Match.
 - **Annehmen/Ablehnen:** nur die Gegenseite. **Abbrechen:** beide, bis `completed`. **Abschließen:** nur der Empfänger (Demand-Besitzer) bestätigt den Erhalt.
 - Alle Übergänge laufen über `transition_match` (eine Regeltabelle im Code → dort erweitern). Direkte Updates auf `matches` sind per RLS gesperrt; sehen können einen Match nur die zwei beteiligten Einrichtungen.
-- Noch nicht drin: Menge beim Annehmen reservieren, Realtime auf `matches` (neue Anfragen erscheinen erst nach Reload), offene Matches beim Schließen eines Listings automatisch abbrechen.
+- Noch nicht drin: Menge beim Annehmen reservieren, offene Matches beim Schließen eines Listings automatisch abbrechen.
 
 ## Berechtigungen (RLS)
 
@@ -171,7 +173,7 @@ proposed ──accept──▶ accepted ──complete──▶ completed  (Meng
   - `base_unit` ist heuristisch (~11 % landen auf `unit`) → bei Bedarf Regeln in `baseUnit()` schärfen.
   - Wikidata: kennt die EML-Zugehörigkeit praktisch nicht, liefert aber pro Wirkstoff ATC (P267), RxNorm (P3345), INN (P2275) → als `Enricher` vorgesehen (Platzhalter in `import-products.ts`). MSF-Listen nur als PDF.
   - Neue Quelle = neuer Adapter in `backend/scripts/sources/`.
-- Routen-Sync (s. o.), Impact-Statistiken, Realtime.
+- Routen-Sync (s. o.), Impact-Statistiken.
 
 ## Schema-Änderungen
 
