@@ -17,6 +17,51 @@ export type Database = {
   }
   public: {
     Tables: {
+      demands: {
+        Row: {
+          created_at: string
+          facility_id: string
+          id: string
+          product_id: string
+          quantity: number
+          status: Database["public"]["Enums"]["listing_status"]
+          urgency: Database["public"]["Enums"]["urgency"]
+        }
+        Insert: {
+          created_at?: string
+          facility_id?: string
+          id?: string
+          product_id: string
+          quantity: number
+          status?: Database["public"]["Enums"]["listing_status"]
+          urgency?: Database["public"]["Enums"]["urgency"]
+        }
+        Update: {
+          created_at?: string
+          facility_id?: string
+          id?: string
+          product_id?: string
+          quantity?: number
+          status?: Database["public"]["Enums"]["listing_status"]
+          urgency?: Database["public"]["Enums"]["urgency"]
+        }
+        Relationships: [
+          {
+            foreignKeyName: "demands_facility_id_fkey"
+            columns: ["facility_id"]
+            isOneToOne: false
+            referencedRelation: "facilities"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "demands_product_id_fkey"
+            columns: ["product_id"]
+            isOneToOne: false
+            referencedRelation: "products"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       facilities: {
         Row: {
           contact_mail: string | null
@@ -31,7 +76,7 @@ export type Database = {
         Insert: {
           contact_mail?: string | null
           created_at?: string
-          id?: string
+          id: string
           lat?: number | null
           lng?: number | null
           name: string
@@ -50,102 +95,7 @@ export type Database = {
         }
         Relationships: []
       }
-      products: {
-        Row: {
-          base_unit: string
-          created_at: string
-          eml_code: string | null
-          id: string
-          name: string
-        }
-        Insert: {
-          base_unit: string
-          created_at?: string
-          eml_code?: string | null
-          id?: string
-          name: string
-        }
-        Update: {
-          base_unit?: string
-          created_at?: string
-          eml_code?: string | null
-          id?: string
-          name?: string
-        }
-        Relationships: []
-      }
-      profiles: {
-        Row: {
-          created_at: string
-          facility_id: string | null
-          id: string
-        }
-        Insert: {
-          created_at?: string
-          facility_id?: string | null
-          id: string
-        }
-        Update: {
-          created_at?: string
-          facility_id?: string | null
-          id?: string
-        }
-        Relationships: [
-          {
-            foreignKeyName: "profiles_facility_id_fkey"
-            columns: ["facility_id"]
-            isOneToOne: false
-            referencedRelation: "facilities"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
-      requests: {
-        Row: {
-          created_at: string
-          facility_id: string
-          id: string
-          product_id: string
-          quantity: number
-          status: Database["public"]["Enums"]["request_status"]
-          urgency: Database["public"]["Enums"]["request_urgency"]
-        }
-        Insert: {
-          created_at?: string
-          facility_id: string
-          id?: string
-          product_id: string
-          quantity: number
-          status?: Database["public"]["Enums"]["request_status"]
-          urgency?: Database["public"]["Enums"]["request_urgency"]
-        }
-        Update: {
-          created_at?: string
-          facility_id?: string
-          id?: string
-          product_id?: string
-          quantity?: number
-          status?: Database["public"]["Enums"]["request_status"]
-          urgency?: Database["public"]["Enums"]["request_urgency"]
-        }
-        Relationships: [
-          {
-            foreignKeyName: "requests_facility_id_fkey"
-            columns: ["facility_id"]
-            isOneToOne: false
-            referencedRelation: "facilities"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "requests_product_id_fkey"
-            columns: ["product_id"]
-            isOneToOne: false
-            referencedRelation: "products"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
-      stock_lots: {
+      offers: {
         Row: {
           batch_no: string | null
           created_at: string
@@ -154,15 +104,17 @@ export type Database = {
           id: string
           product_id: string
           quantity: number
+          status: Database["public"]["Enums"]["listing_status"]
         }
         Insert: {
           batch_no?: string | null
           created_at?: string
           expiry_date?: string | null
-          facility_id: string
+          facility_id?: string
           id?: string
           product_id: string
           quantity: number
+          status?: Database["public"]["Enums"]["listing_status"]
         }
         Update: {
           batch_no?: string | null
@@ -172,17 +124,18 @@ export type Database = {
           id?: string
           product_id?: string
           quantity?: number
+          status?: Database["public"]["Enums"]["listing_status"]
         }
         Relationships: [
           {
-            foreignKeyName: "stock_lots_facility_id_fkey"
+            foreignKeyName: "offers_facility_id_fkey"
             columns: ["facility_id"]
             isOneToOne: false
             referencedRelation: "facilities"
             referencedColumns: ["id"]
           },
           {
-            foreignKeyName: "stock_lots_product_id_fkey"
+            foreignKeyName: "offers_product_id_fkey"
             columns: ["product_id"]
             isOneToOne: false
             referencedRelation: "products"
@@ -190,65 +143,62 @@ export type Database = {
           },
         ]
       }
-      transfers: {
+      products: {
         Row: {
+          attributes: Json
+          base_unit: string
           created_at: string
+          eml_code: string | null
           id: string
-          quantity: number
-          request_id: string
-          status: Database["public"]["Enums"]["transfer_status"]
-          stock_lot_id: string
+          name: string
         }
         Insert: {
+          attributes?: Json
+          base_unit: string
           created_at?: string
+          eml_code?: string | null
           id?: string
-          quantity: number
-          request_id: string
-          status?: Database["public"]["Enums"]["transfer_status"]
-          stock_lot_id: string
+          name: string
         }
         Update: {
+          attributes?: Json
+          base_unit?: string
           created_at?: string
+          eml_code?: string | null
           id?: string
-          quantity?: number
-          request_id?: string
-          status?: Database["public"]["Enums"]["transfer_status"]
-          stock_lot_id?: string
+          name?: string
         }
-        Relationships: [
-          {
-            foreignKeyName: "transfers_request_id_fkey"
-            columns: ["request_id"]
-            isOneToOne: false
-            referencedRelation: "requests"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "transfers_stock_lot_id_fkey"
-            columns: ["stock_lot_id"]
-            isOneToOne: false
-            referencedRelation: "stock_lots"
-            referencedColumns: ["id"]
-          },
-        ]
+        Relationships: []
       }
     }
     Views: {
       [_ in never]: never
     }
     Functions: {
-      [_ in never]: never
+      delete_my_account: { Args: never; Returns: undefined }
+      get_feed: {
+        Args: { n?: number }
+        Returns: {
+          demand: Json
+          direction: string
+          offer: Json
+          partner: Json
+          product: Json
+          score: number
+        }[]
+      }
+      match_score: {
+        Args: {
+          d: Database["public"]["Tables"]["demands"]["Row"]
+          o: Database["public"]["Tables"]["offers"]["Row"]
+        }
+        Returns: number
+      }
     }
     Enums: {
+      listing_status: "active" | "closed"
       owner_type: "public" | "ngo" | "private_non_profit"
-      request_status: "open" | "matched" | "fulfilled" | "cancelled"
-      request_urgency: "low" | "medium" | "high"
-      transfer_status:
-        | "proposed"
-        | "accepted"
-        | "shipped"
-        | "received"
-        | "cancelled"
+      urgency: "low" | "medium" | "high"
     }
     CompositeTypes: {
       [_ in never]: never
@@ -376,16 +326,9 @@ export type CompositeTypes<
 export const Constants = {
   public: {
     Enums: {
+      listing_status: ["active", "closed"],
       owner_type: ["public", "ngo", "private_non_profit"],
-      request_status: ["open", "matched", "fulfilled", "cancelled"],
-      request_urgency: ["low", "medium", "high"],
-      transfer_status: [
-        "proposed",
-        "accepted",
-        "shipped",
-        "received",
-        "cancelled",
-      ],
+      urgency: ["low", "medium", "high"],
     },
   },
 } as const

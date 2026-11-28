@@ -1,89 +1,100 @@
 # Sawa
 
-Hackathon-MVP: Medizinische Einrichtungen bieten **überschüssige Medikamente** an und verteilen sie an Einrichtungen, die **Mangel** haben. Ziel ist eine überzeugende Demo, kein perfektes System – pragmatisch bauen, nichts überengineeren.
+Hackathon-MVP: Medizinische Einrichtungen bieten **überschüssige Medikamente** an (Offers) und stellen **aktive Suchen** ein (Demands). Das Backend findet **Matches** dazwischen. Ziel ist eine überzeugende Demo, kein perfektes System – pragmatisch bauen, nichts überengineeren.
 
-## Backend: Supabase
+## Features
 
-- Projekt-URL: `https://cbmnsqqrstbrhwibintl.supabase.co`
-- Publishable/anon Key: Supabase Dashboard → Project Settings → API (oder Claude fragen, via Supabase MCP)
-- Kein eigener Server: Das Frontend spricht direkt mit Supabase (`@supabase/supabase-js`), Auth über Supabase Auth.
-- TypeScript-Typen: `backend/supabase/database.types.ts` → `createClient<Database>(url, key)`
+1. **Account** erstellen / bearbeiten / löschen – **1 Account = 1 Einrichtung**
+2. **Offer** (Überschuss) und **Demand** (Suche) einstellen
+3. **Matching** im Backend (Postgres)
+4. **Feed**: Top-n Matches mit Score
+5. **Browse**: Angebote durchsuchen
+
+## Architektur
+
+Kein eigener Server. Alles läuft in Supabase (Postgres + Auth + RLS). Das Frontend nutzt **nur `backend/api.ts`** – keine Tabellen-/RPC-Namen direkt im Frontend-Code.
 
 ```
-backend/supabase/
-  migrations/         # Schema-Änderungen, chronologisch (bereits auf dem Projekt angewendet)
-  seed.sql            # Demo-Daten (wiederholbar, löscht vorher alle Demo-Tabellen!)
-  database.types.ts   # generierte TS-Typen
+backend/
+  api.ts                 # typisierter API-Wrapper (createSawaApi) ← Frontend importiert das
+  supabase/
+    migrations/          # Schema-Historie (alle bereits auf dem Projekt angewendet)
+    seed.sql             # Demo-Daten inkl. Demo-Logins (wiederholbar)
+    database.types.ts    # generierte TS-Typen
 ```
+
+```ts
+import { createClient } from '@supabase/supabase-js'
+import type { Database } from '../backend/supabase/database.types'
+import { createSawaApi } from '../backend/api'
+
+const api = createSawaApi(createClient<Database>(
+  'https://cbmnsqqrstbrhwibintl.supabase.co',
+  'sb_publishable_HQ8IBGrc9AW0QKCdIpBPYw_CvXZ9DrZ',   // publishable key, darf ins Frontend
+))
+```
+
+### API (`backend/api.ts`)
+
+| Bereich | Funktionen |
+|---|---|
+| Account | `signUp(email, pw, facility)`, `signIn`, `signOut`, `getMyFacility`, `updateMyFacility`, `updateCredentials`, `deleteAccount` |
+| Katalog | `listProducts(query?)`, `createProduct` |
+| Offers | `createOffer`, `updateOffer`, `closeOffer`, `deleteOffer`, `myOffers` |
+| Demands | `createDemand`, `updateDemand`, `closeDemand`, `deleteDemand`, `myDemands` |
+| Feed | `getFeed(n)` → `FeedItem[]` (`direction`, `score`, `offer`, `demand`, `product`, `partner`) |
+| Browse | `browseOffers({ query, productId, expiresAfter, includeOwn, limit })` |
+
+Alle Funktionen werfen bei Fehlern (`try/catch` bzw. React-Query o. Ä.). `facility_id` wird nie mitgeschickt – das setzt die DB automatisch auf den eingeloggten User.
 
 ## Datenmodell
 
 ```
-facilities ──< stock_lots >── products ──< requests >── facilities
-                    │                          │
-                    └──────< transfers >───────┘
-profiles (auth user → facility)
+auth.users 1─1 facilities ─┬─< offers  >─┐
+                           └─< demands >─┴── products
 ```
 
-| Tabelle | Zweck | Wichtige Spalten |
+| Tabelle | Zweck | Spalten |
 |---|---|---|
-| `facilities` | Einrichtung | `name`, `lat`, `lng`, `contact_mail`, `owner_type` (`public` \| `ngo` \| `private_non_profit`), `organisation_name` |
-| `products` | Medikamenten-Katalog (geteilt) | `name`, `eml_code` (unique), `base_unit` (`tablet`, `capsule`, `ml`, `sachet`, …) |
-| `profiles` | Verknüpft eingeloggten User mit Einrichtung | `id` (= `auth.users.id`), `facility_id` |
-| `stock_lots` | **Angebotener Überschuss** (nicht das ganze Inventar) | `facility_id`, `product_id`, `batch_no`, `expiry_date`, `quantity` |
-| `requests` | Bedarf einer Einrichtung | `facility_id`, `product_id`, `quantity`, `status` (`open` → `matched` → `fulfilled` / `cancelled`), `urgency` (`low` \| `medium` \| `high`) |
-| `transfers` | Zuteilung Lot → Request | `stock_lot_id`, `request_id`, `quantity`, `status` (`proposed` → `accepted` → `shipped` → `received` / `cancelled`) |
+| `facilities` | Einrichtung **= Account** (`id` = `auth.users.id`) | `name`, `lat`, `lng`, `contact_mail`, `owner_type` (`public` \| `ngo` \| `private_non_profit`), `organisation_name` |
+| `products` | Medikamenten-Katalog (geteilt) | `name`, `eml_code` (unique), `base_unit`, `attributes` (jsonb) |
+| `offers` | Überschuss | `facility_id`, `product_id`, `batch_no`, `expiry_date`, `quantity`, `status` (`active` \| `closed`) |
+| `demands` | Aktive Suche | `facility_id`, `product_id`, `quantity`, `urgency` (`low` \| `medium` \| `high`), `status` (`active` \| `closed`) |
 
-- Alle Mengen sind in `products.base_unit` (keine Packungsgrößen/Umrechnung).
-- IDs sind UUIDs, alle Tabellen haben `created_at`.
-- Es gibt **keine Automatik**: Ein Transfer reduziert nicht automatisch `stock_lots.quantity` und setzt nicht den Request-Status. Das macht aktuell das Frontend (Spender reduziert sein Lot, Empfänger setzt seinen Request auf `fulfilled`). Falls nötig, später per Trigger/RPC.
+- Mengen immer in `products.base_unit`.
+- **Medikamenten-Eigenschaften gehören an `products`**, nicht an Offer/Demand. Noch nicht standardisierte Eigenschaften (Form, Stärke, Kühlkette, …) → `products.attributes`. Wenn ein Standard feststeht (z. B. MSF-Liste), werden daraus echte Spalten.
+- Signup: Facility-Daten gehen als User-Metadata mit, ein DB-Trigger (`handle_new_user`) legt daraus die Facility an.
+- Löschen: `delete_my_account()` löscht den Auth-User, Facility/Offers/Demands cascaden.
+
+## Matching & Feed
+
+- Match = aktives Offer + aktive Demand, **gleiches Produkt**, verschiedene Einrichtungen, Offer nicht abgelaufen.
+- `get_feed(n)` liefert beide Richtungen: `incoming` (meine Demand ↔ fremdes Offer) und `outgoing` (mein Offer ↔ fremde Demand). `partner` = immer die andere Einrichtung.
+- **Ranking nur in `match_score(offer, demand)`** (0..1): aktuell `0.7 × Abdeckung der Nachfrage + 0.3 × Dringlichkeit`. Distanz, Ablaufdatum etc. später nur dort ergänzen – API und Frontend bleiben gleich.
+- Matches werden live berechnet, es gibt keine Match-Tabelle.
 
 ## Berechtigungen (RLS)
 
-Alles nur für **eingeloggte** User (`anon` sieht nichts).
-
-- **Lesen:** alle Tabellen für alle eingeloggten User (außer `profiles`: nur das eigene).
-- **Schreiben:** `stock_lots` / `requests` nur für die **eigene** Einrichtung (über `profiles.facility_id`).
-- `facilities`: jeder darf anlegen, nur die eigene bearbeiten. `products`: jeder darf anlegen.
-- `transfers`: anlegen/ändern darf Spender (besitzt das Lot) **oder** Empfänger (besitzt den Request).
-
-### Onboarding-Flow
-1. User registriert sich (Supabase Auth)
-2. Einrichtung anlegen (`facilities` insert) **oder** bestehende auswählen
-3. `profiles` insert: `{ id: user.id, facility_id }`
-
-Ohne Profil kann der User lesen, aber nichts schreiben.
-
-## Beispiel-Queries (supabase-js)
-
-```ts
-// Verfügbarer Überschuss, bald ablaufend zuerst
-supabase.from('stock_lots')
-  .select('*, product:products(*), facility:facilities(*)')
-  .gt('quantity', 0)
-  .order('expiry_date')
-
-// Offene Anfragen
-supabase.from('requests')
-  .select('*, product:products(*), facility:facilities(*)')
-  .eq('status', 'open')
-  .order('urgency', { ascending: false })
-
-// Transfer vorschlagen
-supabase.from('transfers')
-  .insert({ stock_lot_id, request_id, quantity })
-```
+- Nur **eingeloggte** User sehen Daten (`anon` sieht nichts).
+- Lesen: alles. Schreiben: nur eigene Facility, eigene Offers/Demands. Produkte darf jeder anlegen.
 
 ## Demo-Daten
 
-`seed.sql` enthält 4 fiktive Einrichtungen in Nairobi, 6 Produkte, 6 Lots, 5 Requests, 1 Transfer. Die `eml_code`-Werte (`DEMO-…`) sind **Platzhalter**, keine echten WHO-EML-Codes. Demo-User gibt es keine – einfach registrieren und per `profiles` einer Einrichtung zuordnen.
+`seed.sql` legt 4 fiktive Einrichtungen in Nairobi als **Demo-Logins** an (Passwort überall `sawa-demo-1234`):
 
-## Konventionen für Schema-Änderungen
+| Login | Einrichtung |
+|---|---|
+| `kawangware@demo.sawa.app` | Kawangware Dispensary (hat die meisten Matches – gut für die Demo) |
+| `kibera@demo.sawa.app` | Kibera Community Clinic |
+| `mathare@demo.sawa.app` | Mathare Health Centre |
+| `stmarys@demo.sawa.app` | St. Mary's Mission Hospital |
+
+Dazu 6 Produkte, 7 Offers, 6 Demands. `eml_code`-Werte (`DEMO-…`) sind Platzhalter. `seed.sql` löscht beim erneuten Ausführen alle `@demo.sawa.app`-Accounts samt Daten.
+
+## Schema-Änderungen
 
 1. Neue Datei in `backend/supabase/migrations/` (`YYYYMMDDHHMMSS_name.sql`)
-2. Auf das Projekt anwenden (Claude via Supabase MCP `apply_migration`)
-3. Security Advisor prüfen (neue Tabellen brauchen RLS + Policies!)
-4. `database.types.ts` neu generieren
-5. Diese Datei aktualisieren, wenn sich das Modell ändert
-
-Hilfsfunktionen für RLS liegen im Schema `private` (nicht über die API erreichbar), z. B. `private.my_facility_id()`.
+2. Anwenden (Claude via Supabase MCP `apply_migration`)
+3. Security Advisor prüfen (neue Tabellen brauchen RLS + Policies)
+4. `database.types.ts` neu generieren, `api.ts` anpassen
+5. Diese Datei aktualisieren
