@@ -60,10 +60,10 @@ export function ProductCombobox({ value, onChange }: { value: Product | null; on
         <Spinner className="absolute top-1/2 right-2.5 -translate-y-1/2 text-muted-foreground" />
       )}
       {open && text.trim().length === 1 && (
-        <p className="absolute z-20 mt-1 w-full rounded-lg border bg-popover px-3 py-2 text-sm text-muted-foreground shadow-sm">Keep typing – 1 more letter…</p>
+        <p className="absolute z-20 mt-1 w-full rounded-lg border-2 bg-popover px-3 py-2 text-sm text-muted-foreground shadow-sm">Keep typing – 1 more letter…</p>
       )}
       {open && query.length >= 2 && (
-        <ul id={listId} role="listbox" className="absolute z-20 mt-1 max-h-72 w-full overflow-auto rounded-lg border bg-popover p-1 shadow-sm">
+        <ul id={listId} role="listbox" className="absolute z-20 mt-1 max-h-72 w-full overflow-auto rounded-lg border-2 bg-popover p-1 shadow-sm">
           {results.loading && options.length === 0 && <li className="px-3 py-2 text-sm text-muted-foreground">Searching the WHO list…</li>}
           {results.error && <li className="px-3 py-2 text-sm text-destructive">Search failed – {results.error}</li>}
           {!results.loading && !results.error && options.length === 0 && (

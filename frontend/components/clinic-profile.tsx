@@ -135,7 +135,7 @@ function ProfileDetails({ profile, isMe }: { profile: ClinicProfile; isMe?: bool
 
   return (
     <>
-      <dl className="grid grid-cols-2 divide-x rounded-lg border text-center">
+      <dl className="grid grid-cols-2 divide-x rounded-lg border-2 text-center">
         <div className="px-3 py-2">
           <dt className="text-xs text-muted-foreground">Distance</dt>
           <dd className="font-semibold tabular-nums">{km(distance_km) ?? "–"}</dd>

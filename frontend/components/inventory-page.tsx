@@ -19,7 +19,7 @@ function Transcription({ card }: { card: StockCardTranscription }) {
       <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <h2 className="text-xl font-semibold tracking-tight [overflow-wrap:anywhere]">{card.description ?? "Stock card transcription"}</h2>
-          {card.code && <p className="mt-1 font-mono text-xs text-muted-foreground [overflow-wrap:anywhere]">{card.code}</p>}
+          {card.code && <p className="mt-1 text-xs text-muted-foreground [overflow-wrap:anywhere]">{card.code}</p>}
         </div>
         <dl className="flex flex-wrap gap-2 text-sm">
           {currentStock !== null && (

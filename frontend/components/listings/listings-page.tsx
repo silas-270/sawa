@@ -272,7 +272,7 @@ function StartTile({ kind, title, text, onClick }: { kind: "need" | "surplus"; t
 
 function SectionEmpty({ text, cta, onClick }: { text: string; cta: string; onClick: () => void }) {
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-dashed px-5 py-4 text-sm text-muted-foreground">
+    <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border-2 border-dashed px-5 py-4 text-sm text-muted-foreground">
       <span>{text}</span>
       <Button size="sm" variant="outline" className={secondary} onClick={onClick}><Plus weight="bold" /> {cta}</Button>
     </div>
