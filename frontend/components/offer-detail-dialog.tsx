@@ -1,12 +1,11 @@
 "use client";
 
-import Link from "next/link";
 import { useState } from "react";
 import { MessageSquare } from "lucide-react";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { AuthLinks } from "@/components/auth-links";
 import { ReachOutForm } from "@/components/reach-out-form";
-import { cn } from "@/lib/utils";
 import { api } from "@/lib/sawa/client";
 import { expiresSoon, expiryText, formatDate, km, ownerTypeLabel, qty } from "@/lib/sawa/format";
 import type { BrowseItem } from "@/lib/sawa/api";
@@ -59,9 +58,10 @@ function OfferDetail({ item, signedIn, onRequested }: { item: BrowseItem; signed
       </dl>
 
       {!signedIn ? (
-        <Link href="/login" className={cn(buttonVariants(), "justify-self-start bg-emerald-800 text-white hover:bg-emerald-900")}>
-          Log in to reach out
-        </Link>
+        <div className="grid gap-2 border-t pt-4 text-sm">
+          <p>Log in or register your clinic to reach out.</p>
+          <AuthLinks />
+        </div>
       ) : contacting ? (
         <div className="border-t pt-4">
           <ReachOutForm

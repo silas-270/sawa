@@ -6,6 +6,7 @@ import { useState } from "react";
 import { ChevronDown } from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { AuthLinks } from "@/components/auth-links";
 import { api } from "@/lib/sawa/client";
 import { useDataVersion, useLoader, useSession } from "@/lib/sawa/hooks";
 
@@ -79,9 +80,7 @@ export function SiteHeader() {
               )}
             </div>
           ) : (
-            <Link href="/login" className={cn(buttonVariants(), "bg-emerald-800 text-white hover:bg-emerald-900")}>
-              Log in
-            </Link>
+            <AuthLinks />
           )}
         </div>
       </div>

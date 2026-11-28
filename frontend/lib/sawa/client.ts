@@ -1,13 +1,13 @@
 "use client";
 
-// The ONE Supabase client of the app (browser). Login/signup and all pages use this.
-import { createBrowserClient } from "@supabase/ssr";
+// The ONE browser-side Supabase client + API of the app. Pages, header and signup all use this.
+// URL/key come from lib/sawa/config.ts (env vars with the project defaults).
 import { createSawaApi } from "./api";
-import type { Database } from "./database.types";
+import { getSawaBrowserClient } from "./browser";
 
-export const SUPABASE_URL = "https://cbmnsqqrstbrhwibintl.supabase.co";
-// Publishable key: safe to ship to the browser (RLS protects the data).
-export const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_HQ8IBGrc9AW0QKCdIpBPYw_CvXZ9DrZ";
-
-export const supabase = createBrowserClient<Database>(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY);
+export const supabase = getSawaBrowserClient(); // @supabase/ssr returns a singleton in the browser
 export const api = createSawaApi(supabase);
+
+/** Auth routes. Login page does not exist yet → null (UI shows registration instead). */
+export const SIGN_UP_HREF = "/sign-up";
+export const LOGIN_HREF: string | null = null;

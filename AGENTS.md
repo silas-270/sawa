@@ -15,12 +15,15 @@ Hackathon-MVP: Medizinische Einrichtungen bieten **überschüssige Medikamente**
 
 | Route | Inhalt | Login |
 |---|---|---|
-| `/` | Intro (ausgeloggt) · **For you** (eingeloggt: *Needs your action* → *Matches for your listings* → *In progress*) · **Available medicines** (Suche, Filter, Sortierung, „Load more“) · Klick → Detail-Overlay mit *Request* | öffentlich |
-| `/listings` | Formular *I have surplus / I need* (Produkt-Autovervollständigung aus dem WHO-Katalog) · *My surplus* · *My needs* · *Closed* | 🔒 |
+| `/` | Intro (ausgeloggt) · **Available medicines** (Suche, Filter, Sortierung, „Load more“) · Klick → Detail-Overlay mit *Reach out* (Menge + kurze Nachricht) | öffentlich |
+| `/listings` | *+ New listing* (Dialog, Produkt-Autovervollständigung aus dem WHO-Katalog) · **Messages** (aufklappbar: Received / In progress / Sent / History, Buttons *Accept*, *Decline*, *Email*) · *My needs* / *My surplus* mit passenden Kliniken + *Reach out* · *Closed* | 🔒 |
 | `/account` | Klinikdaten + Standort · Login ändern · Account löschen | 🔒 |
-| `/login`, `/register` | **Auth-Flow (baut ein anderes Teammitglied)** – Header & Seiten verlinken nur dorthin | – |
+| `/sign-up` (+ `/sign-up/map` im iframe, `/sign-up/confirm` für den Mail-Link) | Registrierung mit Karten-Pin (OpenStreetMap/Leaflet, optional Google Maps) | – |
+| Login | **noch keine Seite** – „Log in“ ist deaktiviert (`LOGIN_HREF = null` in `lib/sawa/client.ts`) | – |
 
-Header: „Sawa“ + Pill-Nav (*Medicines* mit Badge = Anzahl „Needs your action“, *My listings*) + rechts *Log in* bzw. Klinikname-Menü (*Account*, *Log out*). Footer: WHO-eEML-Quellenangabe (Pflicht).
+Header: „Sawa“ + Pill-Nav (*Medicines*, *My listings* mit Badge = Anzahl Anfragen, die eine Aktion brauchen) + rechts *Log in*/*Register clinic* bzw. Klinikname-Menü (*Account*, *Log out*). Footer: WHO-eEML-Quellenangabe (Pflicht). Layout-Logik in `components/app-shell.tsx`.
+
+**Kontakt-Flow:** Nur die **erste** Kontaktaufnahme hat ein Textfeld (`matches.message`). Danach läuft alles per Mail (`mailto:`-Button). Die Kontakt-Mail liegt in `facility_contacts` und ist per RLS nur sichtbar für: die Klinik, die mich kontaktiert hat, und Partner nach *Accept*.
 
 ## Repo
 
@@ -28,12 +31,15 @@ Header: „Sawa“ + Pill-Nav (*Medicines* mit Badge = Anzahl „Needs your acti
 frontend/                # Next.js 16 + shadcn (base-ui) – eigene Regeln: frontend/AGENTS.md
   app/                   # page.tsx (/), listings/, account/ – dünne Server-Pages
   components/
-    site-header.tsx, site-footer.tsx, require-login.tsx, offer-detail-dialog.tsx, product-combobox.tsx
-    home/                # home.tsx, for-you.tsx, offer-browser.tsx
-    listings/            # listings-page.tsx, new-listing-form.tsx, listing-list.tsx
+    app-shell.tsx, site-header.tsx, site-footer.tsx, auth-links.tsx, require-login.tsx
+    offer-detail-dialog.tsx, reach-out-form.tsx, product-combobox.tsx, clinic-signup-form.tsx
+    home/                # home.tsx, offer-browser.tsx
+    listings/            # listings-page.tsx, messages.tsx, new-listing-form.tsx, listing-list.tsx
     account/             # account-page.tsx
   lib/sawa/
-    client.ts            # DER Supabase-Client + `api` (auch für Login/Signup verwenden!)
+    config.ts            # Supabase-URL + Publishable Key (Env-Vars NEXT_PUBLIC_SUPABASE_* mit Projekt-Defaults)
+    browser.ts / server.ts # Browser- bzw. Server-Client (@supabase/ssr, Cookies)
+    client.ts            # DER Browser-Client + `api` + Auth-Routen (SIGN_UP_HREF, LOGIN_HREF)
     hooks.ts             # useSession, useLoader, useDebounced, notifyDataChanged/useDataVersion
     format.ts            # Mengen, Ablaufdatum, km, Labels, Match-Begründungen
     api.ts               # typisierter API-Wrapper (createSawaApi) ← Komponenten nutzen NUR das
@@ -70,8 +76,8 @@ Daten werden **client-seitig** geladen (Pages sind dünne Server-Components, die
 | Demands | `createDemand`, `updateDemand`, `closeDemand`, `deleteDemand`, `myDemands` |
 | Feed | `getFeed(n)` → `FeedItem[]`: `direction`, `score`, `factors`, `distance_km`, `offer`, `demand`, `product`, `partner`, `match` |
 | Browse (**öffentlich**) | `browseOffers({ query, unit, expiresAfter, maxKm, sort, limit, offset })` → `{ items, total }` (RPC `browse_offers`: nur öffentliche Felder, ohne Kontakt-Mail/Koordinaten; eingeloggt ohne eigene Angebote + mit `distance_km`) |
-| Matches | `requestOffer(offerId, qty?)` (legt Demand bei Bedarf selbst an), `proposeMatch(offerId, demandId, qty?)`, `acceptMatch`, `rejectMatch`, `cancelMatch`, `completeMatch`, `myMatches(status?)` |
-| „For you“ | `getInbox()` → `{ actionNeeded, waiting }`, `getSuggestions(n)` (Feed ohne offene Matches), `myListings()` (Offers/Demands + `matchCount`, `openMatches`) |
+| Matches | `requestOffer(offerId, qty?, message?)` (legt Demand bei Bedarf selbst an), `proposeMatch(offerId, demandId, qty?, message?)`, `acceptMatch`, `rejectMatch`, `cancelMatch`, `completeMatch`, `myMatches(status?)` (Partner inkl. `contact_mail`, falls sichtbar) |
+| My listings | `getInbox()` → `{ received, sent, active, history, actionCount }`, `myListings()` (Offers/Demands + passende `matches` aus dem Feed) |
 
 Alle Funktionen werfen bei Fehlern. `facility_id` wird nie mitgeschickt – die DB setzt sie auf den eingeloggten User.
 
@@ -86,11 +92,12 @@ offers ─< matches >─ demands
 
 | Tabelle | Zweck | Spalten |
 |---|---|---|
-| `facilities` | Einrichtung **= Account** (`id` = `auth.users.id`) | `name`, `lat`, `lng`, `contact_mail`, `owner_type` (`public` \| `ngo` \| `private_non_profit`), `organisation_name` |
+| `facilities` | Einrichtung **= Account** (`id` = `auth.users.id`) | `name`, `lat`, `lng`, `owner_type` (`public` \| `ngo` \| `private_non_profit`), `organisation_name` |
+| `facility_contacts` | Private Kontakt-Mail (1:1 zu `facilities`) | `contact_mail` – sichtbar nur für Match-Partner (s. Kontakt-Flow) |
 | `products` | Medikamenten-Katalog (geteilt) | `name`, `base_unit`, `attributes` (jsonb), `external_ids` (jsonb: `eml`, `atc`, `rxcui`, `msf`, …), `source` |
 | `offers` | Überschuss | `facility_id`, `product_id`, `batch_no`, `expiry_date`, `quantity`, `status` (`active` \| `closed`) |
 | `demands` | Aktive Suche | `facility_id`, `product_id`, `quantity`, `urgency` (`low` \| `medium` \| `high`), `status` |
-| `matches` | Vorgeschlagene/laufende Übergabe | `offer_id`, `demand_id`, `quantity`, `status`, `proposed_by` |
+| `matches` | Kontaktaufnahme / Übergabe | `offer_id`, `demand_id`, `quantity`, `status`, `proposed_by`, `message` (erste Nachricht), `reply` (ungenutzt) |
 | `ranking_weights` | Gewicht je Ranking-Faktor | `factor`, `weight` |
 | `facility_routes` | Cache echter Routendistanzen | `from_id`, `to_id`, `distance_km`, `duration_min`, `source` |
 
@@ -146,7 +153,7 @@ proposed ──accept──▶ accepted ──complete──▶ completed  (Meng
 
 7 Offers, 6 Demands mit **echten Produkten** aus dem WHO-eEML-Import (Voraussetzung: Importer lief). Erneutes Ausführen löscht alle `@demo.sawa.app`-Accounts samt Daten – gut zum Zurücksetzen nach einer Demo.
 
-**Demo-Story:** als Talatona einloggen → „Matches for your listings“ → Amoxicillin *Request* → als São Lucas *Accept* (Badge im Header) → als Talatona *Confirm receipt* → Gesuch ist erledigt.
+**Demo-Story:** als Talatona → *My listings* → unter „Amoxicillin“ bei São Lucas *Reach out* + Nachricht → als São Lucas: Badge an *My listings*, Nachricht aufklappen → *Accept* / *Email* → als Talatona *Confirm receipt* → Gesuch erledigt.
 
 ## Offen / Ideen
 

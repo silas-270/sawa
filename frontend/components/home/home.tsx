@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { SIGN_UP_HREF } from "@/lib/sawa/client";
 import { useSession } from "@/lib/sawa/hooks";
 import { OfferBrowser } from "./offer-browser";
 
@@ -18,7 +19,7 @@ export function Home() {
             <h1 className="text-2xl font-semibold tracking-tight">Share surplus medicines before they expire.</h1>
             <p className="mt-1 text-muted-foreground">Clinics offer what they have too much of – and find what they are missing nearby.</p>
           </div>
-          <Link href="/register" className={cn(buttonVariants({ size: "lg" }), "bg-emerald-800 text-white hover:bg-emerald-900")}>
+          <Link href={SIGN_UP_HREF} className={cn(buttonVariants({ size: "lg" }), "bg-emerald-800 text-white hover:bg-emerald-900")}>
             Register your clinic
           </Link>
         </section>
