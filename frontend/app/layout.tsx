@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { SawaShell } from "@/components/sawa-shell";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -9,7 +10,7 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="en" className="h-full antialiased">
-      <body className="min-h-full">{children}</body>
+      <body className="flex min-h-dvh flex-col"><SawaShell>{children}</SawaShell></body>
     </html>
   );
 }

@@ -1,9 +1,9 @@
 export type Clinic = {
   id: string;
   name: string;
-  latitude: number;
-  longitude: number;
-  inventoryUpdated: string;
+  latitude: number | null;
+  longitude: number | null;
+  inventoryUpdated: string | null;
 };
 
 export type ClinicSession = {

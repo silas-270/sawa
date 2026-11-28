@@ -1,16 +1,21 @@
 "use client";
 
+import Link from "next/link";
+import { useSearchParams } from "next/navigation";
+import { luanda } from "@/lib/clinic-location";
 import { useState, type FormEvent } from "react";
 import { ArrowRight, PackagePlus } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import type { Clinic, StockAlert, Transfer } from "@/lib/transfer-data";
 
-const sections = ["Transfers", "Inventory", "Map"] as const;
+import { useClinicSession } from "@/components/clinic-session";
+import { getSection } from "@/lib/navigation";
+
 const fieldClass = "w-full rounded-lg border border-input bg-background px-3 py-2";
 
 function getClinicMapUrl({ latitude, longitude }: Clinic) {
-  const center = `${latitude},${longitude}`;
+  const center = `${latitude ?? luanda.lat},${longitude ?? luanda.lng}`;
   const key = process.env.NEXT_PUBLIC_GOOGLE_MAPS_EMBED_API_KEY?.trim();
 
   if (key) {
@@ -29,8 +34,21 @@ type Props = {
   nearbyClinics: string[];
 };
 
-export function TransfersScreen({ clinic, alerts, transfers, nearbyClinics }: Props) {
-  const [section, setSection] = useState<(typeof sections)[number]>("Transfers");
+export function TransfersScreen({ demoClinic, alerts, transfers, nearbyClinics }: Omit<Props, "clinic"> & { demoClinic: Clinic }) {
+  const { clinic } = useClinicSession();
+  return (
+    <ClinicWorkspace
+      key={clinic?.id ?? demoClinic.id}
+      clinic={clinic ?? demoClinic}
+      alerts={clinic ? [] : alerts}
+      transfers={clinic ? [] : transfers}
+      nearbyClinics={clinic ? [] : nearbyClinics}
+    />
+  );
+}
+
+function ClinicWorkspace({ clinic, alerts, transfers, nearbyClinics }: Props) {
+  const section = getSection(useSearchParams().get("view"));
   const [draft, setDraft] = useState<StockAlert | null>(null);
   const [drafts, setDrafts] = useState<Transfer[]>([]);
   const [inventory, setInventory] = useState<{ medicine: string; packs: number; expiry: string }[]>([]);
@@ -67,27 +85,7 @@ export function TransfersScreen({ clinic, alerts, transfers, nearbyClinics }: Pr
   }
 
   return (
-    <div className={section === "Map" ? "flex h-dvh flex-col" : "min-h-screen bg-emerald-50/40 text-foreground"}>
-      <header className="shrink-0 border-b bg-background">
-        <div className="mx-auto flex max-w-5xl flex-wrap items-center gap-x-8 gap-y-2 px-5 py-4 sm:px-8">
-          <span className="text-xl font-semibold tracking-tight text-emerald-800">Sawa</span>
-          <nav aria-label="Main navigation" className="flex flex-wrap gap-1">
-            {sections.map((item) => (
-              <Button
-                key={item}
-                type="button"
-                variant="ghost"
-                aria-current={section === item ? "page" : undefined}
-                className="rounded-full px-4 text-muted-foreground aria-[current=page]:bg-[linear-gradient(90deg,var(--color-emerald-100)_50%,var(--color-emerald-200)_50%)] aria-[current=page]:text-emerald-950 hover:bg-[linear-gradient(90deg,var(--color-emerald-100)_50%,var(--color-emerald-200)_50%)] hover:text-emerald-950 motion-safe:duration-200 motion-safe:hover:[&:not([aria-current=page])]:-rotate-3"
-                onClick={() => setSection(item)}
-              >
-                {item}
-              </Button>
-            ))}
-          </nav>
-        </div>
-      </header>
-
+    <div className={section === "Map" ? "flex min-h-[260px] flex-1 flex-col" : "flex-1 bg-emerald-50/40 text-foreground"}>
       {section === "Map" ? (
         <main className="relative min-h-0 flex-1">
           <iframe
@@ -104,13 +102,17 @@ export function TransfersScreen({ clinic, alerts, transfers, nearbyClinics }: Pr
             <div>
               <h1 className="text-3xl font-semibold tracking-tight">{section}</h1>
               <p className="mt-1 text-sm text-muted-foreground">
-                {clinic.name} · Inventory updated {inventory.length ? "just now" : clinic.inventoryUpdated.toLowerCase()}
+                {clinic.name} · {
+                  inventory.length ? "Inventory updated just now"
+                    : clinic.inventoryUpdated ? `Inventory updated ${clinic.inventoryUpdated.toLowerCase()}`
+                    : "No inventory updates yet"
+                }
               </p>
             </div>
             {section === "Transfers" && (
-              <Button className="bg-emerald-800 text-white hover:bg-emerald-900" size="lg" onClick={() => setSection("Inventory")}>
+              <Link href="/?view=inventory" scroll={false} className={buttonVariants({ size: "lg", className: "bg-emerald-800 text-white hover:bg-emerald-900" })}>
                 <PackagePlus aria-hidden="true" /> Update inventory
-              </Button>
+              </Link>
             )}
           </div>
 

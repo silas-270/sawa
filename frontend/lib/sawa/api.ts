@@ -96,8 +96,8 @@ export function createSawaApi(supabase: SupabaseClient<Database>) {
 
   return {
     // ── Account (1 account = 1 facility) ──────────────────────────────
-    async signUp(email: string, password: string, facility: FacilitySignup) {
-      const { data, error } = await supabase.auth.signUp({ email, password, options: { data: facility } })
+    async signUp(email: string, password: string, facility: FacilitySignup, emailRedirectTo?: string) {
+      const { data, error } = await supabase.auth.signUp({ email, password, options: { data: facility, emailRedirectTo } })
       if (error) throw error
       return data // data.session is null if email confirmation is enabled
     },

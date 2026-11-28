@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import { TransfersScreen } from "@/components/transfers-screen";
 import {
   getActiveTransfers,
@@ -6,7 +7,15 @@ import {
   getStockAlerts,
 } from "@/lib/transfer-data";
 
-export default async function Home() {
+export default function Home() {
+  return (
+    <Suspense fallback={<p className="p-5">Loading Sawa…</p>}>
+      <ClinicHome />
+    </Suspense>
+  );
+}
+
+async function ClinicHome() {
   const [session, alerts, transfers, nearbyClinics] = await Promise.all([
     getClinicSession(),
     getStockAlerts(),
@@ -14,5 +23,5 @@ export default async function Home() {
     getNearbyClinics(),
   ]);
 
-  return <TransfersScreen clinic={session.clinic} {...{ alerts, transfers, nearbyClinics }} />;
+  return <TransfersScreen demoClinic={session.clinic} {...{ alerts, transfers, nearbyClinics }} />;
 }
