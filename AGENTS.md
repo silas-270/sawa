@@ -187,7 +187,7 @@ proposed ──accept──▶ accepted ──complete──▶ completed  (Meng
 
 ## Demo-Daten
 
-**Laden / Zurücksetzen:** `select public.load_demo_state();` (SQL-Editor / MCP / Service Role; für `anon`/`authenticated` gesperrt). Löscht nur die `@demo.sawa.app`-Accounts (Cascade) und legt sie exakt neu an; `seed.sql` ruft nur diese Funktion auf (aktuelle Fassung: Migration `20261129000000_demo_kampala.sql`). Idempotent, alle Daten relativ zu `now()`/`current_date`. Danach Routen per Edge Function `sync-routes` (`{"all": true}`) – gecachte Routen zwischen Demo-Kliniken bleiben ohnehin erhalten.
+**Laden / Zurücksetzen:** `select public.load_demo_state();` (SQL-Editor / MCP / Service Role; für `anon`/`authenticated` gesperrt). Löscht nur die `@demo.sawa.app`-Accounts (Cascade) und legt sie exakt neu an; `seed.sql` ruft nur diese Funktion auf (aktuelle Fassung: Migration `20261129000100_demo_kampala.sql`). Idempotent, alle Daten relativ zu `now()`/`current_date`. Danach Routen per Edge Function `sync-routes` (`{"all": true}`) – gecachte Routen zwischen Demo-Kliniken bleiben ohnehin erhalten.
 
 8 fiktive Einrichtungen in **Kampala (Uganda)**. Haupt-Login **`demo@sawa.com` / `demo`** (Makindye), alle anderen `…@demo.sawa.app` / `sawa-demo-1234`. Feste IDs: Facilities `d0000000-0000-4000-8000-00000000000N`, Offers `d1…`, Demands `d2…` (Matches zufällig → Nachrichten erscheinen nach jedem Reset wieder als neu).
 
