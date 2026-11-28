@@ -1,12 +1,13 @@
 "use client";
 
 import { useState } from "react";
-import { MessageSquare } from "lucide-react";
+import { ChatText } from "@phosphor-icons/react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { AuthLinks } from "@/components/auth-links";
 import { ReachOutForm } from "@/components/reach-out-form";
 import { ClinicName } from "@/components/clinic-profile";
+import { primary } from "@/components/listing-ui";
 import { api } from "@/lib/sawa/client";
 import { expiresSoon, expiryText, formatDate, km, ownerTypeLabel, qty } from "@/lib/sawa/format";
 import type { BrowseItem } from "@/lib/sawa/api";
@@ -47,7 +48,7 @@ function OfferDetail({ item, signedIn, onRequested }: { item: BrowseItem; signed
 
       <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
         <dt className="text-muted-foreground">Available</dt>
-        <dd className="font-medium">{qty(offer.quantity, product.base_unit)}</dd>
+        <dd className="font-medium tabular-nums">{qty(offer.quantity, product.base_unit)}</dd>
         <dt className="text-muted-foreground">Expiry</dt>
         <dd>{offer.expiry_date ? `${formatDate(offer.expiry_date)}${expiresSoon(offer.expiry_date) ? ` (${expiryText(offer.expiry_date)})` : ""}` : "–"}</dd>
         {offer.batch_no && (<><dt className="text-muted-foreground">Batch</dt><dd>{offer.batch_no}</dd></>)}
@@ -75,8 +76,8 @@ function OfferDetail({ item, signedIn, onRequested }: { item: BrowseItem; signed
           />
         </div>
       ) : (
-        <Button className="justify-self-start bg-emerald-800 text-white hover:bg-emerald-900" onClick={() => setContacting(true)}>
-          <MessageSquare aria-hidden="true" /> Reach out
+        <Button className={`justify-self-start ${primary}`} onClick={() => setContacting(true)}>
+          <ChatText weight="duotone" aria-hidden="true" /> Reach out
         </Button>
       )}
 

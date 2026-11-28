@@ -57,6 +57,7 @@
   --brand: #1f5c46;
   --brand-ink: #154434;
   --brand-tint: #e5f0e9;
+  --brand-tint-deep: #cfe2d5; /* second half of the nav pill */
   --ochre: #c77a1f; /* news, "expires soon", medium urgency */
   --ochre-ink: #8a5212;
   --ochre-tint: #f8ecd9;

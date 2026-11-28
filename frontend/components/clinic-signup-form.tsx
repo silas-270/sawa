@@ -4,11 +4,13 @@ import Link from "next/link";
 import { useRef, useState, type FormEvent } from "react";
 import { LocationField } from "@/components/location-field";
 import { Button } from "@/components/ui/button";
+import { primary } from "@/components/listing-ui";
 import { isClinicLocation, type ClinicLocation } from "@/lib/clinic-location";
 import { createSawaApi } from "@/lib/sawa/api";
 import { getSawaBrowserClient } from "@/lib/sawa/browser";
 
-const fieldClass = "w-full rounded-lg border border-input bg-background px-3 py-2";
+const fieldClass =
+  "h-9 w-full rounded-lg border border-input bg-card px-3 outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50";
 
 export function ClinicSignupForm() {
   const submitting = useRef(false);
@@ -69,14 +71,14 @@ export function ClinicSignupForm() {
       <main className="mx-auto grid max-w-lg gap-4 px-5 py-12" role="status">
         <h1 className="text-2xl font-semibold">Check your email</h1>
         <p>Open the confirmation link sent to {confirmationEmail} in this browser to finish registration.</p>
-        <Link className="text-emerald-800 underline" href="/">Back to Sawa</Link>
+        <Link className="font-medium text-(--brand) underline underline-offset-2" href="/">Back to Sawa</Link>
       </main>
     );
   }
 
   return (
     <main className="mx-auto w-full max-w-lg flex-1 px-5 py-10 sm:px-8">
-      <form onSubmit={register} className="grid gap-5 rounded-xl border bg-card p-5 sm:p-6" aria-labelledby="register-title">
+      <form onSubmit={register} className="card-surface grid gap-5 p-5 sm:p-6" aria-labelledby="register-title">
         <h1 id="register-title" className="text-2xl font-semibold tracking-tight">Register your clinic</h1>
         <label className="grid gap-1 text-sm">
           Clinic name
@@ -106,7 +108,7 @@ export function ClinicSignupForm() {
           <input className={fieldClass} name="password" type="password" autoComplete="new-password" minLength={6} required />
         </label>
         {error && <p className="text-sm text-destructive" role="alert">{error}</p>}
-        <Button className="h-10 justify-self-start bg-emerald-800 text-white hover:bg-emerald-900" disabled={pending} type="submit">
+        <Button className={`h-10 justify-self-start ${primary}`} disabled={pending} type="submit">
           {pending ? "Registering…" : "Register clinic"}
         </Button>
       </form>

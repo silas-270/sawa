@@ -19,12 +19,12 @@ export function ProductCombobox({ value, onChange }: { value: Product | null; on
 
   if (value) {
     return (
-      <div className="flex items-center justify-between gap-2 rounded-lg border bg-emerald-50/60 px-3 py-2 text-sm">
+      <div className="flex items-center justify-between gap-2 rounded-lg border border-(--brand)/30 bg-(--brand-tint) px-3 py-2 text-sm">
         <span>
           <span className="font-medium">{value.name}</span>
           <span className="text-muted-foreground"> · counted in {value.base_unit}</span>
         </span>
-        <button type="button" className="text-sm text-emerald-800 underline underline-offset-2" onClick={() => { onChange(null); setText(""); }}>
+        <button type="button" className="text-sm font-medium text-(--brand) underline underline-offset-2 hover:text-(--brand-ink)" onClick={() => { onChange(null); setText(""); }}>
           Change
         </button>
       </div>
@@ -60,10 +60,10 @@ export function ProductCombobox({ value, onChange }: { value: Product | null; on
         <Spinner className="absolute top-1/2 right-2.5 -translate-y-1/2 text-muted-foreground" />
       )}
       {open && text.trim().length === 1 && (
-        <p className="absolute z-20 mt-1 w-full rounded-lg border bg-popover px-3 py-2 text-sm text-muted-foreground shadow-md">Keep typing – 1 more letter…</p>
+        <p className="absolute z-20 mt-1 w-full rounded-lg border bg-popover px-3 py-2 text-sm text-muted-foreground shadow-sm">Keep typing – 1 more letter…</p>
       )}
       {open && query.length >= 2 && (
-        <ul id={listId} role="listbox" className="absolute z-20 mt-1 max-h-72 w-full overflow-auto rounded-lg border bg-popover p-1 shadow-md">
+        <ul id={listId} role="listbox" className="absolute z-20 mt-1 max-h-72 w-full overflow-auto rounded-lg border bg-popover p-1 shadow-sm">
           {results.loading && options.length === 0 && <li className="px-3 py-2 text-sm text-muted-foreground">Searching the WHO list…</li>}
           {results.error && <li className="px-3 py-2 text-sm text-destructive">Search failed – {results.error}</li>}
           {!results.loading && !results.error && options.length === 0 && (
@@ -79,7 +79,7 @@ export function ProductCombobox({ value, onChange }: { value: Product | null; on
               aria-selected={i === active}
               onMouseDown={(e) => { e.preventDefault(); pick(p); }}
               onMouseEnter={() => setActive(i)}
-              className={`cursor-pointer rounded-md px-3 py-2 text-sm ${i === active ? "bg-muted" : ""}`}
+              className={`cursor-pointer rounded-md px-3 py-2 text-sm ${i === active ? "bg-(--paper-deep)" : ""}`}
             >
               {p.name} <span className="text-muted-foreground">· {p.base_unit}</span>
             </li>

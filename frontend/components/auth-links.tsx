@@ -3,7 +3,8 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { LOGIN_HREF, SIGN_UP_HREF } from "@/lib/sawa/client";
 
-const primary = "bg-emerald-800 text-white hover:bg-emerald-900";
+// Same as `primary` in listing-ui.tsx (that module is a client module, so it can't be imported here).
+const primary = "bg-(--brand) text-white hover:bg-(--brand-ink)";
 
 /** "Log in" + "Register clinic" – login is disabled until a login page exists (LOGIN_HREF). */
 export function AuthLinks({ className }: { className?: string }) {

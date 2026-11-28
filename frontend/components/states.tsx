@@ -1,7 +1,7 @@
 "use client";
 
 import type { ComponentType, ReactNode } from "react";
-import { AlertTriangle, Loader2, RotateCw } from "lucide-react";
+import { ArrowClockwise, CircleNotch, Warning } from "@phosphor-icons/react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
@@ -18,7 +18,7 @@ export function Skeleton({ className }: { className?: string }) {
 }
 
 export function Spinner({ className }: { className?: string }) {
-  return <Loader2 aria-hidden="true" className={cn("size-4 motion-safe:animate-spin", className)} />;
+  return <CircleNotch weight="bold" aria-hidden="true" className={cn("size-4 motion-safe:animate-spin", className)} />;
 }
 
 /** Wraps a skeleton so screen readers announce "Loading …" once instead of reading placeholders. */
@@ -51,12 +51,12 @@ export function EmptyState({
     <div
       className={cn(
         "grid justify-items-center gap-2 rounded-xl px-6 text-center",
-        tone === "card" ? "border bg-card py-10" : "border border-dashed py-6",
+        tone === "card" ? "card-surface py-10" : "border border-dashed py-6",
         className,
       )}
     >
       {Icon && (
-        <span className={cn("grid place-items-center rounded-full bg-emerald-50 text-emerald-700", tone === "card" ? "mb-1 size-12" : "size-9")}>
+        <span className={cn("grid place-items-center rounded-full bg-(--brand-tint) text-(--brand)", tone === "card" ? "mb-1 size-12" : "size-9")}>
           <Icon aria-hidden className={tone === "card" ? "size-6" : "size-4.5"} />
         </span>
       )}
@@ -70,14 +70,14 @@ export function EmptyState({
 export function ErrorState({ message, onRetry, className }: { message: string; onRetry?: () => void; className?: string }) {
   return (
     <div role="alert" className={cn("flex flex-wrap items-center gap-3 rounded-xl border border-destructive/30 bg-destructive/5 px-4 py-3 text-sm", className)}>
-      <AlertTriangle aria-hidden="true" className="size-4 shrink-0 text-destructive" />
+      <Warning weight="duotone" aria-hidden="true" className="size-4 shrink-0 text-destructive" />
       <p className="min-w-0 flex-1">
         <span className="font-medium text-destructive">Couldn&apos;t load this.</span>{" "}
         <span className="text-muted-foreground">{message}</span>
       </p>
       {onRetry && (
-        <Button size="sm" variant="outline" className="bg-background" onClick={onRetry}>
-          <RotateCw /> Try again
+        <Button size="sm" variant="outline" className="bg-card hover:bg-(--paper-deep)" onClick={onRetry}>
+          <ArrowClockwise weight="bold" /> Try again
         </Button>
       )}
     </div>

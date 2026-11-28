@@ -23,7 +23,7 @@ import { SEEN_EVENT, unreadTotal } from "@/lib/sawa/seen";
 
 // The pill nav buttons from the original design (two-tone fill, slight tilt on hover) – keep this styling.
 const pillClass =
-  "rounded-full px-4 text-(--ink-soft) aria-[current=page]:bg-[linear-gradient(90deg,var(--brand-tint)_50%,#cfe2d5_50%)] aria-[current=page]:text-(--brand-ink) hover:bg-[linear-gradient(90deg,var(--brand-tint)_50%,#cfe2d5_50%)] hover:text-(--brand-ink) motion-safe:duration-200 motion-safe:hover:[&:not([aria-current=page])]:-rotate-3";
+  "rounded-full px-4 text-(--ink-soft) aria-[current=page]:bg-[linear-gradient(90deg,var(--brand-tint)_50%,var(--brand-tint-deep)_50%)] aria-[current=page]:text-(--brand-ink) hover:bg-[linear-gradient(90deg,var(--brand-tint)_50%,var(--brand-tint-deep)_50%)] hover:text-(--brand-ink) motion-safe:duration-200 motion-safe:hover:[&:not([aria-current=page])]:-rotate-3";
 
 export function SiteHeader() {
   const pathname = usePathname();

@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/states";
 import { Input } from "@/components/ui/input";
 import { ProductCombobox } from "@/components/product-combobox";
+import { NeedIcon, primary, SurplusIcon } from "@/components/listing-ui";
 import { api } from "@/lib/sawa/client";
 import { errorMessage, notifyDataChanged } from "@/lib/sawa/hooks";
 import { urgencyLabel } from "@/lib/sawa/format";
@@ -12,7 +13,7 @@ import type { Product, Urgency } from "@/lib/sawa/api";
 
 export type Mode = "offer" | "demand";
 const toggle =
-  "flex-1 rounded-lg border px-3 py-2 text-sm font-medium aria-pressed:border-emerald-700 aria-pressed:bg-emerald-50 aria-pressed:text-emerald-950";
+  "flex flex-1 items-center justify-center gap-2 rounded-lg border bg-card px-3 py-2 text-sm font-medium transition-colors hover:bg-(--paper-deep) aria-pressed:border-(--brand) aria-pressed:bg-(--brand-tint) aria-pressed:text-(--brand-ink) focus-visible:ring-2 focus-visible:ring-ring outline-none";
 
 export function NewListingForm({ onCreated, initialMode = "offer" }: { onCreated: () => void; initialMode?: Mode }) {
   const [mode, setMode] = useState<Mode>(initialMode);
@@ -59,10 +60,10 @@ export function NewListingForm({ onCreated, initialMode = "offer" }: { onCreated
 
       <div className="flex gap-2" role="group" aria-label="Listing type">
         <button type="button" className={toggle} aria-pressed={mode === "offer"} onClick={() => { setMode("offer"); setResult(null); }}>
-          I have surplus
+          <SurplusIcon className="size-4" /> I have surplus
         </button>
         <button type="button" className={toggle} aria-pressed={mode === "demand"} onClick={() => { setMode("demand"); setResult(null); }}>
-          I need
+          <NeedIcon className="size-4" /> I need
         </button>
       </div>
 
@@ -75,7 +76,7 @@ export function NewListingForm({ onCreated, initialMode = "offer" }: { onCreated
         <label className="grid gap-1 text-sm">
           Quantity
           <span className="flex items-center gap-2">
-            <Input type="number" min={1} required value={quantity} onChange={(e) => setQuantity(e.target.value)} className="w-36" />
+            <Input type="number" min={1} required value={quantity} onChange={(e) => setQuantity(e.target.value)} className="w-36 tabular-nums" />
             <span className="text-muted-foreground">{product?.base_unit ?? "units"}</span>
           </span>
         </label>
@@ -105,13 +106,13 @@ export function NewListingForm({ onCreated, initialMode = "offer" }: { onCreated
         )}
 
         {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
-        <Button type="submit" disabled={busy} className="justify-self-start bg-emerald-800 text-white hover:bg-emerald-900">
+        <Button type="submit" disabled={busy} className={`justify-self-start ${primary}`}>
           {busy ? <><Spinner /> Saving…</> : mode === "offer" ? "Offer surplus" : "Post need"}
         </Button>
       </form>
 
       {result && (
-        <p role="status" className="rounded-lg bg-emerald-50 p-3 text-sm text-emerald-900">
+        <p role="status" className="rounded-lg bg-(--brand-tint) p-3 text-sm text-(--brand-ink)">
           Saved.{" "}
           {result.matches > 0 ? (
             <>

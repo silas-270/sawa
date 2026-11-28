@@ -32,7 +32,7 @@ export function OpenStreetMapPicker({
       let marker: Marker | undefined;
       const icon = leaflet.divIcon({
         className: "bg-transparent",
-        html: '<span class="block size-6 -rotate-45 rounded-[50%_50%_50%_0] border-2 border-white bg-emerald-700 shadow-md"></span>',
+        html: '<span class="block size-6 -rotate-45 rounded-[50%_50%_50%_0] border-2 border-white bg-(--brand) shadow-sm"></span>',
         iconSize: [24, 24],
         iconAnchor: [12, 27],
       });

@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/states";
 import { ClinicName } from "@/components/clinic-profile";
+import { primary } from "@/components/listing-ui";
 import { errorMessage, notifyDataChanged } from "@/lib/sawa/hooks";
 import type { PublicFacility } from "@/lib/sawa/api";
 
@@ -54,7 +55,7 @@ export function ReachOutForm({
 
   if (sent) {
     return (
-      <p role="status" className="rounded-lg bg-emerald-50 p-3 text-sm text-emerald-900">
+      <p role="status" className="rounded-lg bg-(--brand-tint) p-3 text-sm text-(--brand-ink)">
         Message sent to <ClinicName facility={to} />. You&apos;ll find the conversation and their answer under{" "}
         <Link href="/listings" className="font-medium underline underline-offset-2">Listings</Link>.
       </p>
@@ -66,8 +67,8 @@ export function ReachOutForm({
       <label className="grid gap-1 text-sm">
         {intent === "request" ? "How much do you need?" : "How much can you give?"}
         <span className="flex items-center gap-2">
-          <Input type="number" min={1} max={maxQty} required value={amount} onChange={(e) => setAmount(e.target.value)} className="w-32" />
-          <span className="text-muted-foreground">{unit} · max {maxQty.toLocaleString("en")}</span>
+          <Input type="number" min={1} max={maxQty} required value={amount} onChange={(e) => setAmount(e.target.value)} className="w-32 tabular-nums" />
+          <span className="text-muted-foreground tabular-nums">{unit} · max {maxQty.toLocaleString("en")}</span>
         </span>
       </label>
       <label className="grid gap-1 text-sm">
@@ -82,7 +83,7 @@ export function ReachOutForm({
       </label>
       <p className="text-xs text-muted-foreground"><ClinicName facility={to} /> sees this message and can email you. Everything after that happens by email.</p>
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
-      <Button type="submit" disabled={busy} className="justify-self-start bg-emerald-800 text-white hover:bg-emerald-900">
+      <Button type="submit" disabled={busy} className={`justify-self-start ${primary}`}>
         {busy ? <><Spinner /> Sending…</> : "Send"}
       </Button>
     </form>

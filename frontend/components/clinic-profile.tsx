@@ -1,11 +1,12 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
-import { ArrowDownToLine, ArrowUpFromLine, Mail, MapPin } from "lucide-react";
+import { EnvelopeSimple } from "@phosphor-icons/react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { AuthLinks } from "@/components/auth-links";
-import { ClinicAvatar } from "@/components/listing-ui";
+import { StaticMap } from "@/components/static-map";
+import { ClinicAvatar, CountPill, NeedIcon, primary, SurplusIcon } from "@/components/listing-ui";
 import { ErrorState, LoadingRegion, Skeleton } from "@/components/states";
 import { cn } from "@/lib/utils";
 import { api } from "@/lib/sawa/client";
@@ -35,7 +36,7 @@ export function ClinicName({ facility, className }: { facility: PublicFacility; 
         onClick={() => setOpen(true)}
         className={cn(
           "max-w-full cursor-pointer rounded-sm text-left align-bottom font-medium underline decoration-muted-foreground/50 decoration-dotted underline-offset-3 outline-none",
-          "hover:text-emerald-800 hover:decoration-current hover:decoration-solid focus-visible:ring-2 focus-visible:ring-ring",
+          "hover:text-(--brand) hover:decoration-current hover:decoration-solid focus-visible:ring-2 focus-visible:ring-ring",
           className,
         )}
       >
@@ -90,7 +91,7 @@ export function ClinicProfileCard({
 }) {
   return (
     <article>
-      <header className="grid justify-items-center gap-2 rounded-t-xl border-b bg-emerald-50 px-6 pt-8 pb-5 text-center">
+      <header className="grid justify-items-center gap-2 rounded-t-xl border-b bg-(--paper) px-6 pt-8 pb-5 text-center">
         <ClinicAvatar id={facility.id} name={facility.name} large />
         <DialogTitle className="text-xl leading-tight font-semibold">{facility.name}</DialogTitle>
         <DialogDescription className={cn(!facility.organisation_name && "sr-only")}>
@@ -98,7 +99,7 @@ export function ClinicProfileCard({
         </DialogDescription>
         <p className="flex flex-wrap justify-center gap-1.5 text-xs font-medium">
           <span className="rounded-full border bg-background px-2.5 py-0.5">{ownerTypeLabel[facility.owner_type]}</span>
-          {isMe && <span className="rounded-full bg-emerald-800 px-2.5 py-0.5 text-white">Your clinic</span>}
+          {isMe && <span className="rounded-full bg-(--brand) px-2.5 py-0.5 text-white">Your clinic</span>}
         </p>
       </header>
 
@@ -125,7 +126,7 @@ export function ClinicProfileCard({
   );
 }
 
-const urgencyText: Record<Urgency, string> = { low: "text-muted-foreground", medium: "text-amber-700", high: "font-medium text-rose-600" };
+const urgencyText: Record<Urgency, string> = { low: "text-muted-foreground", medium: "text-(--ochre-ink)", high: "font-medium text-(--brick)" };
 
 function ProfileDetails({ profile, isMe }: { profile: ClinicProfile; isMe?: boolean }) {
   const { facility, offers, demands, distance_km } = profile;
@@ -137,7 +138,7 @@ function ProfileDetails({ profile, isMe }: { profile: ClinicProfile; isMe?: bool
       <dl className="grid grid-cols-2 divide-x rounded-lg border text-center">
         <div className="px-3 py-2">
           <dt className="text-xs text-muted-foreground">Distance</dt>
-          <dd className="font-semibold">{km(distance_km) ?? "–"}</dd>
+          <dd className="font-semibold tabular-nums">{km(distance_km) ?? "–"}</dd>
         </div>
         <div className="px-3 py-2">
           <dt className="text-xs text-muted-foreground">On Sawa since</dt>
@@ -145,22 +146,24 @@ function ProfileDetails({ profile, isMe }: { profile: ClinicProfile; isMe?: bool
         </div>
       </dl>
 
+      {hasLocation && <StaticMap location={{ lat: facility.lat!, lng: facility.lng! }} className="h-36" />}
+
       <ListingSection
         title="Surplus"
         empty="Nothing offered right now."
-        icon={<ArrowUpFromLine aria-hidden="true" className="size-4 text-emerald-600" />}
+        icon={<SurplusIcon className="size-4" />}
         rows={offers.map((o) => ({
           id: o.id,
           name: o.product.name,
           amount: qty(o.quantity, o.product.base_unit),
           note: expiryText(o.expiry_date),
-          noteClass: expiresSoon(o.expiry_date) ? "font-medium text-amber-800" : "text-muted-foreground",
+          noteClass: expiresSoon(o.expiry_date) ? "font-medium text-(--ochre-ink)" : "text-muted-foreground",
         }))}
       />
       <ListingSection
         title="Needs"
         empty="No open needs."
-        icon={<ArrowDownToLine aria-hidden="true" className="size-4 text-sky-600" />}
+        icon={<NeedIcon className="size-4" />}
         rows={demands.map((d) => ({
           id: d.id,
           name: d.product.name,
@@ -170,22 +173,12 @@ function ProfileDetails({ profile, isMe }: { profile: ClinicProfile; isMe?: bool
         }))}
       />
 
-      {(hasLocation || !isMe) && (
-        <footer className="flex flex-wrap items-center justify-between gap-2 border-t pt-4">
-          {hasLocation && (
-            <a
-              href={`https://www.openstreetmap.org/?mlat=${facility.lat}&mlon=${facility.lng}#map=16/${facility.lat}/${facility.lng}`}
-              target="_blank"
-              rel="noreferrer"
-              className={buttonVariants({ variant: "outline" })}
-            >
-              <MapPin aria-hidden="true" /> Show on map
-            </a>
-          )}
-          {!isMe &&
+      {!isMe && (
+        <footer className="flex flex-wrap items-center justify-end gap-2 border-t pt-4">
+          {
             (facility.contact_mail ? (
-              <a href={`mailto:${facility.contact_mail}`} className={cn(buttonVariants(), "bg-emerald-800 text-white hover:bg-emerald-900")}>
-                <Mail aria-hidden="true" /> Email
+              <a href={`mailto:${facility.contact_mail}`} className={cn(buttonVariants(), primary)}>
+                <EnvelopeSimple weight="duotone" aria-hidden="true" /> Email
               </a>
             ) : (
               <p className="text-xs text-muted-foreground">Email is shared once you&apos;re connected.</p>
@@ -207,7 +200,7 @@ function ListingSection({ title, icon, rows, empty }: { title: string; icon: Rea
       <h3 className="flex items-center gap-2 text-xs font-semibold tracking-wide text-muted-foreground uppercase">
         {icon}
         {title}
-        <span className="rounded-full bg-muted px-2 py-0.5 tabular-nums">{rows.length}</span>
+        <CountPill count={rows.length} />
       </h3>
       {rows.length === 0 ? (
         <p className="py-1 text-muted-foreground">{empty}</p>
@@ -223,7 +216,7 @@ function ListingSection({ title, icon, rows, empty }: { title: string; icon: Rea
         </ul>
       )}
       {rows.length > ROWS && (
-        <Button variant="ghost" size="sm" className="justify-self-start text-emerald-800" onClick={() => setShowAll((v) => !v)}>
+        <Button variant="ghost" size="sm" className="justify-self-start text-(--brand)" onClick={() => setShowAll((v) => !v)}>
           {showAll ? "Show less" : `Show ${rows.length - ROWS} more`}
         </Button>
       )}

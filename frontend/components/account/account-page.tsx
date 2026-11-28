@@ -1,24 +1,29 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState, type FormEvent } from "react";
+import { useState, type FormEvent, type ReactNode } from "react";
+import { Buildings, CheckCircle, EnvelopeSimple, Eye, EyeSlash, Key, MapPin, ShieldCheck, Trash } from "@phosphor-icons/react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { LocationField } from "@/components/location-field";
 import { RequireLogin } from "@/components/require-login";
+import { ClinicProfileDialog } from "@/components/clinic-profile";
+import { ClinicAvatar, primary, secondary } from "@/components/listing-ui";
 import { ErrorState, LoadingRegion, Skeleton, Spinner } from "@/components/states";
+import { cn } from "@/lib/utils";
 import { api } from "@/lib/sawa/client";
 import { errorMessage, useLoader } from "@/lib/sawa/hooks";
 import { ownerTypeLabel } from "@/lib/sawa/format";
 import type { MyFacility, OwnerType } from "@/lib/sawa/api";
 import type { ClinicLocation } from "@/lib/clinic-location";
 
-const card = "grid gap-4 rounded-xl border bg-card p-5";
+const card = "card-surface";
+
+type Msg = { ok: boolean; text: string } | null;
 
 export function AccountPage() {
   return (
-    <div className="grid gap-8">
-      <h1 className="text-3xl font-semibold tracking-tight">Account</h1>
+    <div className="mx-auto grid w-full max-w-3xl gap-8">
       <RequireLogin what="manage your account" fallback={<AccountSkeleton />}>
         <AccountSections />
       </RequireLogin>
@@ -28,13 +33,17 @@ export function AccountPage() {
 
 function AccountSections() {
   const facility = useLoader(() => api.getMyFacility(), []);
+  const session = useLoader(() => api.getSession(), []);
+  const [current, setCurrent] = useState<MyFacility | null>(null);
   if (facility.error && !facility.data) return <ErrorState message={facility.error} onRetry={facility.reload} />;
   if (!facility.data) return <AccountSkeleton />;
+  const f = current ?? facility.data;
   return (
     <>
-      <FacilityForm facility={facility.data!} />
-      <CredentialsForm />
-      <DangerZone />
+      <Greeting facility={f} />
+      <FacilityForm facility={f} onSaved={setCurrent} />
+      <CredentialsCard email={session.data?.user.email ?? null} />
+      <DangerZone clinicName={f.name} />
     </>
   );
 }
@@ -42,33 +51,107 @@ function AccountSections() {
 function AccountSkeleton() {
   return (
     <LoadingRegion label="Loading your account" className="grid gap-8">
-      {[5, 2].map((fields, i) => (
-        <div key={i} className={card}>
-          <Skeleton className="h-5 w-32" />
+      <div className="flex items-center gap-4">
+        <Skeleton className="size-14 rounded-full" />
+        <div className="grid flex-1 gap-2">
+          <Skeleton className="h-7 w-56" />
+          <Skeleton className="h-4 w-72" />
+        </div>
+      </div>
+      {[4, 2].map((fields, i) => (
+        <div key={i} className={cn(card, "grid gap-4 p-6")}>
+          <Skeleton className="h-5 w-40" />
           {Array.from({ length: fields }, (_, j) => (
             <span key={j} className="grid gap-1.5">
               <Skeleton className="h-3.5 w-24" />
-              <Skeleton className="h-8 w-full" />
+              <Skeleton className="h-9 w-full" />
             </span>
           ))}
-          <Skeleton className="h-8 w-20" />
         </div>
       ))}
     </LoadingRegion>
   );
 }
 
-function Status({ msg }: { msg: { ok: boolean; text: string } | null }) {
-  if (!msg) return null;
-  return <p role={msg.ok ? "status" : "alert"} className={`text-sm ${msg.ok ? "text-emerald-800" : "text-destructive"}`}>{msg.text}</p>;
+/* ── Greeting ─────────────────────────────────────────────────────────── */
+
+function Greeting({ facility }: { facility: MyFacility }) {
+  const [preview, setPreview] = useState(false);
+  const since = new Date(facility.created_at).toLocaleDateString("en-GB", { month: "short", year: "numeric" });
+  const pill = "rounded-full border bg-background px-2.5 py-0.5 whitespace-nowrap";
+  return (
+    <header className="flex items-center gap-4">
+      <ClinicAvatar id={facility.id} name={facility.name} large />
+      <div className="grid min-w-0 gap-1.5">
+        <h1 className="text-3xl leading-tight font-semibold tracking-tight">{facility.name}</h1>
+        <p className="flex flex-wrap items-center gap-1.5 text-xs font-medium">
+          {facility.organisation_name && <span className={pill}>{facility.organisation_name}</span>}
+          <span className={pill}>{ownerTypeLabel[facility.owner_type]}</span>
+          <span className="px-1 whitespace-nowrap text-muted-foreground">On Sawa since {since}</span>
+          <button
+            type="button"
+            onClick={() => setPreview(true)}
+            className="flex items-center gap-1 rounded-sm px-1 whitespace-nowrap text-(--brand) underline-offset-3 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <Eye weight="duotone" aria-hidden="true" className="size-3.5" /> Preview profile
+          </button>
+        </p>
+      </div>
+      <ClinicProfileDialog facility={preview ? facility : null} onClose={() => setPreview(false)} />
+    </header>
+  );
 }
 
-function FacilityForm({ facility }: { facility: MyFacility }) {
-  const [location, setLocation] = useState<ClinicLocation | null>(
-    facility.lat != null && facility.lng != null ? { lat: facility.lat, lng: facility.lng } : null,
+/* ── Building blocks ──────────────────────────────────────────────────── */
+
+/** One topic inside a card: icon + heading, content below. */
+function Topic({ icon, title, children }: { icon: ReactNode; title: string; children: ReactNode }) {
+  return (
+    <div className="grid gap-4 p-6">
+      <h2 className="flex items-center gap-2 text-lg font-semibold">
+        <span className="grid size-8 place-items-center rounded-full bg-(--brand-tint) text-(--brand) [&_svg]:size-4">{icon}</span>
+        {title}
+      </h2>
+      {children}
+    </div>
   );
+}
+
+function Field({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
+  return (
+    <label className="grid gap-1.5 text-sm">
+      <span className="font-medium">{label}</span>
+      {children}
+      {hint && <span className="text-xs text-muted-foreground">{hint}</span>}
+    </label>
+  );
+}
+
+function Status({ msg }: { msg: Msg }) {
+  if (!msg) return null;
+  return (
+    <p role={msg.ok ? "status" : "alert"} className={cn("flex items-center gap-1.5 text-sm", msg.ok ? "text-(--brand)" : "text-destructive")}>
+      {msg.ok && <CheckCircle weight="duotone" aria-hidden="true" className="size-4" />}
+      {msg.text}
+    </p>
+  );
+}
+
+const input = "h-9";
+
+/* ── Clinic details ───────────────────────────────────────────────────── */
+
+function FacilityForm({ facility, onSaved }: { facility: MyFacility; onSaved: (f: MyFacility) => void }) {
+  const initialLocation = facility.lat != null && facility.lng != null ? { lat: facility.lat, lng: facility.lng } : null;
+  const [location, setLocation] = useState<ClinicLocation | null>(initialLocation);
+  const [dirty, setDirty] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [msg, setMsg] = useState<Msg>(null);
+
+  function changed() {
+    setDirty(true);
+    setMsg(null);
+  }
 
   async function save(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -76,15 +159,17 @@ function FacilityForm({ facility }: { facility: MyFacility }) {
     setBusy(true);
     setMsg(null);
     try {
-      await api.updateMyFacility({
-        name: String(f.get("name")),
-        organisation_name: String(f.get("organisation_name")) || null,
+      const saved = await api.updateMyFacility({
+        name: String(f.get("name")).trim(),
+        organisation_name: String(f.get("organisation_name")).trim() || null,
         owner_type: f.get("owner_type") as OwnerType,
-        contact_mail: String(f.get("contact_mail")) || null,
+        contact_mail: String(f.get("contact_mail")).trim() || null,
         lat: location?.lat ?? null,
         lng: location?.lng ?? null,
       });
-      setMsg({ ok: true, text: "Saved." });
+      onSaved(saved);
+      setDirty(false);
+      setMsg({ ok: true, text: "All changes saved." });
     } catch (err) {
       setMsg({ ok: false, text: errorMessage(err) });
     } finally {
@@ -92,75 +177,165 @@ function FacilityForm({ facility }: { facility: MyFacility }) {
     }
   }
 
+  // The native form reset restores the inputs' default values; the map pin is React state.
+  function discard() {
+    setLocation(initialLocation);
+    setDirty(false);
+    setMsg(null);
+  }
+
   return (
-    <section aria-labelledby="facility" className={card}>
-      <h2 id="facility" className="text-lg font-semibold">Your clinic</h2>
-      <form onSubmit={save} className="grid gap-4 text-sm">
-        <label className="grid gap-1">Name<Input name="name" required defaultValue={facility.name} /></label>
-        <label className="grid gap-1">Organisation<Input name="organisation_name" defaultValue={facility.organisation_name ?? ""} /></label>
-        <label className="grid gap-1">Type
-          <select name="owner_type" defaultValue={facility.owner_type} className="h-8 rounded-lg border border-input bg-background px-2">
-            {(Object.keys(ownerTypeLabel) as OwnerType[]).map((t) => <option key={t} value={t}>{ownerTypeLabel[t]}</option>)}
-          </select>
-        </label>
-        <label className="grid gap-1">Contact email (shared with clinics you match with)<Input name="contact_mail" type="email" defaultValue={facility.contact_mail ?? ""} /></label>
-        <fieldset className="grid gap-1">
-          <legend>Location <span className="text-muted-foreground">– used to show distances, never shown publicly</span></legend>
-          <div className="mt-1">
-            <LocationField value={location} onChange={(pin) => { setLocation(pin); setMsg(null); }} />
+    <form onSubmit={save} onReset={discard} onInput={changed} className={cn(card, "divide-y")}>
+      <Topic icon={<Buildings weight="duotone" />} title="Your clinic">
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label="Clinic name">
+            <Input name="name" required defaultValue={facility.name} autoComplete="organization" className={input} />
+          </Field>
+          <Field label="Organisation">
+            <Input name="organisation_name" defaultValue={facility.organisation_name ?? ""} placeholder="e.g. Ministry of Health" className={input} />
+          </Field>
+        </div>
+        <fieldset className="grid gap-1.5 text-sm">
+          <legend className="mb-1.5 font-medium">Who runs the clinic?</legend>
+          <div className="flex flex-wrap gap-2">
+            {(Object.keys(ownerTypeLabel) as OwnerType[]).map((t) => (
+              <label
+                key={t}
+                className="flex h-9 cursor-pointer items-center gap-2 rounded-lg border px-3 font-medium whitespace-nowrap transition-colors hover:bg-(--paper-deep) has-checked:border-(--brand) has-checked:bg-(--brand-tint) has-focus-visible:ring-3 has-focus-visible:ring-ring/50"
+              >
+                <input type="radio" name="owner_type" value={t} defaultChecked={facility.owner_type === t} className="accent-(--brand)" />
+                {ownerTypeLabel[t]}
+              </label>
+            ))}
           </div>
         </fieldset>
-        <Status msg={msg} />
-        <Button type="submit" disabled={busy} className="justify-self-start bg-emerald-800 text-white hover:bg-emerald-900">{busy ? <><Spinner /> Saving…</> : "Save"}</Button>
-      </form>
+      </Topic>
+
+      <Topic icon={<EnvelopeSimple weight="duotone" />} title="How clinics reach you">
+        <Field label="Contact email">
+          <Input name="contact_mail" type="email" defaultValue={facility.contact_mail ?? ""} placeholder="pharmacy@yourclinic.org" className={input} />
+        </Field>
+        <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+          <ShieldCheck weight="duotone" aria-hidden="true" className="size-3.5 shrink-0 text-(--brand)" />
+          Only shared with clinics you&apos;re in contact with.
+        </p>
+      </Topic>
+
+      <Topic icon={<MapPin weight="duotone" />} title="Where you are">
+        <LocationField value={location} onChange={(pin) => { setLocation(pin); changed(); }} />
+      </Topic>
+
+      <div className="flex flex-wrap items-center justify-end gap-3 rounded-b-xl bg-(--paper) px-6 py-4">
+        <div className="mr-auto" aria-live="polite">
+          {msg ? <Status msg={msg} /> : dirty && <p className="text-sm text-(--ochre-ink)">You have unsaved changes.</p>}
+        </div>
+        {dirty && <Button type="reset" variant="ghost" disabled={busy}>Discard</Button>}
+        <Button type="submit" size="lg" disabled={busy || !dirty} className={primary}>
+          {busy ? <><Spinner /> Saving…</> : "Save changes"}
+        </Button>
+      </div>
+    </form>
+  );
+}
+
+/* ── Sign-in ──────────────────────────────────────────────────────────── */
+
+function CredentialsCard({ email }: { email: string | null }) {
+  return (
+    <section className={card}>
+      <Topic icon={<Key weight="duotone" />} title="Signing in">
+        <div className="grid gap-4 sm:grid-cols-2">
+          <EmailForm current={email} />
+          <PasswordForm />
+        </div>
+      </Topic>
     </section>
   );
 }
 
-function CredentialsForm() {
+function useSubmit(run: (f: FormData) => Promise<string | null>) {
   const [busy, setBusy] = useState(false);
-  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
-
-  async function save(e: FormEvent<HTMLFormElement>) {
+  const [msg, setMsg] = useState<Msg>(null);
+  async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const form = e.currentTarget;
-    const f = new FormData(form);
-    const email = String(f.get("email")).trim();
-    const password = String(f.get("password"));
-    if (!email && !password) return setMsg({ ok: false, text: "Nothing to change." });
     setBusy(true);
     setMsg(null);
     try {
-      await api.updateCredentials({ ...(email ? { email } : {}), ...(password ? { password } : {}) });
-      setMsg({ ok: true, text: email ? "Saved. Check your inbox to confirm the new email." : "Password changed." });
-      form.reset();
+      const text = await run(new FormData(form));
+      if (text) {
+        setMsg({ ok: true, text });
+        form.reset();
+      }
     } catch (err) {
       setMsg({ ok: false, text: errorMessage(err) });
     } finally {
       setBusy(false);
     }
   }
+  return { busy, msg, setMsg, onSubmit };
+}
 
+function EmailForm({ current }: { current: string | null }) {
+  const { busy, msg, setMsg, onSubmit } = useSubmit(async (f) => {
+    await api.updateCredentials({ email: String(f.get("email")).trim() });
+    return "Almost done – open the link we sent to your new address to confirm it.";
+  });
   return (
-    <section aria-labelledby="login-data" className={card}>
-      <h2 id="login-data" className="text-lg font-semibold">Login</h2>
-      <form onSubmit={save} className="grid gap-4 text-sm">
-        <label className="grid gap-1">New email<Input name="email" type="email" autoComplete="email" /></label>
-        <label className="grid gap-1">New password<Input name="password" type="password" minLength={6} autoComplete="new-password" /></label>
-        <Status msg={msg} />
-        <Button type="submit" variant="outline" disabled={busy} className="justify-self-start">{busy ? <><Spinner /> Saving…</> : "Update login"}</Button>
-      </form>
-    </section>
+    <form onSubmit={onSubmit} onInput={() => setMsg(null)} className="grid gap-2">
+      <Field label="Login email">
+        <div className="flex gap-2">
+          <Input name="email" type="email" required autoComplete="email" placeholder={current ?? "New email"} className={input} />
+          <Button type="submit" variant="outline" size="lg" disabled={busy} className={secondary}>{busy ? <Spinner /> : "Change"}</Button>
+        </div>
+      </Field>
+      <Status msg={msg} />
+    </form>
   );
 }
 
-function DangerZone() {
+function PasswordForm() {
+  const [show, setShow] = useState(false);
+  const { busy, msg, setMsg, onSubmit } = useSubmit(async (f) => {
+    await api.updateCredentials({ password: String(f.get("password")) });
+    return "Password changed. Use it next time you sign in.";
+  });
+  return (
+    <form onSubmit={onSubmit} onInput={() => setMsg(null)} className="grid gap-2">
+      <Field label="Password">
+        <div className="flex gap-2">
+          <div className="relative flex-1">
+            <Input name="password" type={show ? "text" : "password"} required minLength={6} autoComplete="new-password" placeholder="New password (min. 6)" className={cn(input, "pr-9")} />
+            <button
+              type="button"
+              onClick={() => setShow((s) => !s)}
+              aria-label={show ? "Hide password" : "Show password"}
+              className="absolute inset-y-0 right-0 grid w-9 place-items-center rounded-r-lg text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              {show ? <EyeSlash weight="duotone" aria-hidden="true" className="size-4" /> : <Eye weight="duotone" aria-hidden="true" className="size-4" />}
+            </button>
+          </div>
+          <Button type="submit" variant="outline" size="lg" disabled={busy} className={secondary}>{busy ? <Spinner /> : "Change"}</Button>
+        </div>
+      </Field>
+      <Status msg={msg} />
+    </form>
+  );
+}
+
+/* ── Delete ───────────────────────────────────────────────────────────── */
+
+function DangerZone({ clinicName }: { clinicName: string }) {
   const router = useRouter();
   const [confirming, setConfirming] = useState(false);
+  const [typed, setTyped] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const matches = typed.trim().toLowerCase() === clinicName.trim().toLowerCase();
 
-  async function remove() {
+  async function remove(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (!matches) return;
     setBusy(true);
     setError(null);
     try {
@@ -172,20 +347,35 @@ function DangerZone() {
     }
   }
 
+  function cancel() {
+    setConfirming(false);
+    setTyped("");
+    setError(null);
+  }
+
   return (
-    <section aria-labelledby="danger" className={`${card} border-destructive/30`}>
-      <h2 id="danger" className="text-lg font-semibold">Delete account</h2>
-      <p className="text-sm text-muted-foreground">Deletes your clinic, all listings and all matches. This cannot be undone.</p>
-      {confirming ? (
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="text-sm font-medium">Really delete everything?</span>
-          <Button variant="destructive" disabled={busy} onClick={remove}>{busy ? <><Spinner /> Deleting…</> : "Yes, delete my account"}</Button>
-          <Button variant="outline" onClick={() => setConfirming(false)}>Cancel</Button>
-        </div>
-      ) : (
-        <Button variant="destructive" className="justify-self-start" onClick={() => setConfirming(true)}>Delete account</Button>
-      )}
-      {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+    <section className={cn(card, "border-destructive/30")}>
+      <Topic icon={<Trash weight="duotone" />} title="Delete account">
+        <p className="text-sm text-muted-foreground">Removes your clinic, all listings and all conversations with other clinics. This can’t be undone.</p>
+        {confirming ? (
+          <form onSubmit={remove} className="grid gap-3 rounded-lg border border-destructive/30 bg-destructive/5 p-4">
+            <Field label={`To confirm, type “${clinicName}”`}>
+              <Input value={typed} onChange={(e) => setTyped(e.target.value)} autoFocus autoComplete="off" className={cn(input, "bg-background")} />
+            </Field>
+            <div className="flex flex-wrap gap-2">
+              <Button type="submit" variant="destructive" size="lg" disabled={busy || !matches}>
+                {busy ? <><Spinner /> Deleting…</> : "Delete my account"}
+              </Button>
+              <Button type="button" variant="outline" size="lg" onClick={cancel}>Keep my account</Button>
+            </div>
+            {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+          </form>
+        ) : (
+          <Button variant="outline" size="lg" className="justify-self-start border-destructive/40 text-destructive hover:bg-destructive/10" onClick={() => setConfirming(true)}>
+            Delete account…
+          </Button>
+        )}
+      </Topic>
     </section>
   );
 }

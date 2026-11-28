@@ -72,7 +72,8 @@ Ruhig und professionell; Charakter kommt aus echtem Inhalt statt aus Deko.
 - **Schrift:** Rubik (`next/font`, Variable `--font-rubik` = `font-sans`). Zahlen mit `tabular-nums`.
 - **Farben:** Palette in `app/globals.css` (`:root`), nutzen als `bg-(--brand)`, `text-(--ochre-ink)` usw. – warmes Papier `--paper`, weiße Karten, **ein** Grün (`--brand`) + **ein** Ocker-Akzent (`--ochre`: Neuigkeiten, „expires soon“). Need = `--need` (blau), Surplus = `--surplus` (grün), dringend = `--brick`. Keine Verläufe, kein Glow, keine Emojis, Überschriften im Satzstil.
 - **Flächen:** `card-surface` (weiß, Haarlinie, `rounded-xl`-Radius); Buttons über `primary`/`secondary` aus `listing-ui.tsx`.
-- **Icons:** generische Icons aus **Phosphor, `weight="duotone"`** (`@phosphor-icons/react`; Pfeile/Plus/Haken `bold`). Need = `Hand`, Offer/Surplus = `HandHeart` (`NeedIcon`/`SurplusIcon`). Medikamenten-spezifisch: eigene Piktogramme (`pictograms.tsx`). Einige geteilte Komponenten (Dialog, states.tsx) nutzen noch lucide.
+- **Icons:** generische Icons aus **Phosphor, `weight="duotone"`** (`@phosphor-icons/react`; Pfeile/Plus/Haken `bold`). Need = `Hand`, Offer/Surplus = `HandHeart` (`NeedIcon`/`SurplusIcon`). Medikamenten-spezifisch: eigene Piktogramme (`pictograms.tsx`). lucide wird nicht mehr verwendet. In Dateien ohne `"use client"` die Icons aus `@phosphor-icons/react/ssr` importieren (z. B. `static-map.tsx`).
+- **Keine festen Tailwind-Farben** (`emerald-800` …): immer die Palette-Variablen. In Server-Komponenten lassen sich `primary`/`secondary` nicht aus `listing-ui.tsx` importieren, weil das eine Client-Datei ist. Dort die Klassen kopieren (wie in `auth-links.tsx`).
 - **Fotos:** echte Fotos statt Initialen-Avatare (`ClinicPhoto`). Demo-Fotos aus Wikimedia Commons (CC BY-SA / Public Domain) → Credits im Footer pflegen. Echte Kliniken bräuchten Foto-Upload (Supabase Storage).
 
 ## Backend: Supabase
