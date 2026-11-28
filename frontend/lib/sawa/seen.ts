@@ -1,4 +1,4 @@
-// "Read" state for My listings – which matches/contacts per listing the user has already looked at.
+// "Read" state for Listings – which matches/contacts per listing the user has already looked at.
 // Stored in localStorage per facility (per device; good enough for the MVP, no DB table needed).
 import type { ListingContact } from "./api";
 

@@ -14,7 +14,7 @@ import { useLiveUpdates } from "@/lib/sawa/hooks";
  */
 export function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
-  useLiveUpdates(); // one Realtime connection per tab (header badge + My listings)
+  useLiveUpdates(); // one Realtime connection per tab (header badge + Listings)
   if (pathname === "/sign-up/map") return children;
   if (pathname.startsWith("/sign-up")) {
     return (

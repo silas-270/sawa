@@ -79,7 +79,7 @@ export function useDataVersion(): number {
 
 /**
  * Live updates while signed in: DB changes by other clinics (and returning to the tab)
- * → debounced notifyDataChanged(), which reloads My listings + the header badge.
+ * → debounced notifyDataChanged(), which reloads Listings + the header badge.
  * Mount once per tab (AppShell).
  */
 export function useLiveUpdates() {

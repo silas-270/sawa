@@ -12,7 +12,7 @@ export const textareaClass =
 
 /**
  * "Reach out" form: quantity + short message → onSend.
- * Used from the offer detail (request an offer) and from My listings (contact a matching clinic).
+ * Used from the offer detail (request an offer) and from Listings (contact a matching clinic).
  */
 export function ReachOutForm({
   to,
@@ -54,7 +54,7 @@ export function ReachOutForm({
     return (
       <p role="status" className="rounded-lg bg-emerald-50 p-3 text-sm text-emerald-900">
         Message sent to {to}. You&apos;ll find the conversation and their answer under{" "}
-        <Link href="/listings" className="font-medium underline underline-offset-2">My listings</Link>.
+        <Link href="/listings" className="font-medium underline underline-offset-2">Listings</Link>.
       </p>
     );
   }

@@ -34,7 +34,7 @@ export function SiteHeader() {
   const router = useRouter();
   const { signedIn, facility, loading } = useSession();
   const version = useDataVersion();
-  // Badge = sum of the orange "new" circles on My listings (active listings only).
+  // Badge = sum of the orange "new" circles on Listings (active listings only).
   const listings = useLoader(() => (signedIn ? api.myListings() : Promise.resolve(null)), [signedIn, pathname, version]);
   const [, setSeenVersion] = useState(0); // re-render when cards are marked read
   useEffect(() => {
@@ -52,7 +52,7 @@ export function SiteHeader() {
     { href: "/", label: "Browse", badge: 0 },
     ...(signedIn
       ? [
-          { href: "/listings", label: "My listings", badge: actionCount },
+          { href: "/listings", label: "Listings", badge: actionCount },
         ]
       : []),
   ];
@@ -78,7 +78,7 @@ export function SiteHeader() {
             >
               {item.label}
               {item.badge > 0 && (
-                <span className="ml-1 rounded-full bg-emerald-800 px-1.5 text-xs text-white" aria-label={`${item.badge} new on My listings`}>
+                <span className="ml-1 rounded-full bg-emerald-800 px-1.5 text-xs text-white" aria-label={`${item.badge} new on Listings`}>
                   {item.badge}
                 </span>
               )}

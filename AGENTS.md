@@ -16,12 +16,12 @@ Hackathon-MVP: Medizinische Einrichtungen bieten **überschüssige Medikamente**
 | Route | Inhalt | Login |
 |---|---|---|
 | `/` | Intro (ausgeloggt) · **Available medicines** (Suche, Filter, Sortierung, „Load more“) · Klick → Detail-Overlay mit *Reach out* (Menge + kurze Nachricht) | öffentlich |
-| `/listings` | *+ New listing* (Dialog, Produkt-Autovervollständigung aus dem WHO-Katalog) · *My needs* / *My surplus* als Karten (je 5 + „Show more“, Sortierung pro Abschnitt) · *History* (geschlossene Listings, aufklappbar) – Details s. „My listings“ unten | 🔒 |
+| `/listings` | *+ New listing* (Dialog, Produkt-Autovervollständigung aus dem WHO-Katalog) · *My needs* / *My surplus* als Karten (je 5 + „Show more“, Sortierung pro Abschnitt) · *History* (geschlossene Listings, aufklappbar) – Details s. „Listings“ unten | 🔒 |
 | `/account` | Klinikdaten + Standort (Karten-Pin im Modal, `components/location-field.tsx`) · Login ändern · Account löschen | 🔒 |
 | `/sign-up` (+ `/sign-up/map` im iframe, `/sign-up/confirm` für den Mail-Link) | Registrierung; Standort per Karten-Pin im Modal (`LocationField` → iframe `/sign-up/map?lat=&lng=`, OpenStreetMap/Leaflet, optional Google Maps) – keine Koordinaten-Eingabe | – |
 | Login | **noch keine Seite** – „Log in“ ist deaktiviert (`LOGIN_HREF = null` in `lib/sawa/client.ts`) | – |
 
-Header: „Sawa“ + Pill-Nav (*Browse*, *My listings* mit Badge = Summe der ungelesenen Neuigkeiten, s. u.) + rechts *Log in*/*Register clinic* bzw. Klinikname-Menü (*Account*, *Log out*). Footer: WHO-eEML-Quellenangabe (Pflicht). Layout-Logik in `components/app-shell.tsx`.
+Header: „Sawa“ + Pill-Nav (*Browse*, *Listings* mit Badge = Summe der ungelesenen Neuigkeiten, s. u.) + rechts *Log in*/*Register clinic* bzw. Klinikname-Menü (*Account*, *Log out*). Footer: WHO-eEML-Quellenangabe (Pflicht). Layout-Logik in `components/app-shell.tsx`.
 
 **Kontakt-Flow:** Nur die **erste** Kontaktaufnahme hat ein Textfeld (`matches.message`). Danach läuft alles per Mail (`mailto:`-Button). Die Kontakt-Mail liegt in `facility_contacts` und ist per RLS nur sichtbar für: die Klinik, die mich kontaktiert hat, und Partner nach *Accept*.
 
@@ -52,7 +52,7 @@ backend/
     seed.sql             # Demo-Daten inkl. Demo-Logins (wiederholbar)
 ```
 
-### My listings (Karten)
+### Listings (Karten)
 
 - Karte = ein Listing: Name, Streifen links (Need: Dringlichkeit rot/amber/grau · Surplus: grün, amber wenn bald ablaufend), Icon vor der Menge (↓ blau = Need, ↑ grün = Surplus), rechts Button „x matches“ mit Avataren. **Immer zugeklappt** beim Laden.
 - Aufgeklappt: eine Zeile je Klinik. Menge als `angefragt/meine Menge` (bei bloßen Matches: max. möglich), grün = alles, amber ≥ 50 %, rot < 50 %. Aktionen je Zustand: *Reach out* · *Decline*/*Accept* · *Received* (nur Empfänger) + *Cancel* · *Withdraw*. Erste Nachricht als Box darunter.
@@ -74,7 +74,7 @@ const feed = useLoader(() => api.getFeed(10), [])
 
 Daten werden **client-seitig** geladen (Pages sind dünne Server-Components, die eine Client-Komponente rendern) – vermeidet `cacheComponents`/Suspense-Fallstricke mit userspezifischen Daten. `createSawaApi` nimmt auch einen `createServerClient` aus `@supabase/ssr`, falls später Server-Rendering nötig ist. Nach Änderungen an Matches/Listings `notifyDataChanged()` aufrufen (aktualisiert das Header-Badge).
 
-**Live-Updates:** `useLiveUpdates()` (einmal in `AppShell`) abonniert eingeloggt per Supabase Realtime (`postgres_changes`, RLS-gefiltert) `matches`/`offers`/`demands` und ruft gebündelt (400 ms) `notifyDataChanged()` auf – ebenso beim Zurückkehren in den Tab. *My listings* + Header-Badge laden dann neu. Browse (`/`) lädt bewusst nicht automatisch neu (würde „Load more“ zurücksetzen).
+**Live-Updates:** `useLiveUpdates()` (einmal in `AppShell`) abonniert eingeloggt per Supabase Realtime (`postgres_changes`, RLS-gefiltert) `matches`/`offers`/`demands` und ruft gebündelt (400 ms) `notifyDataChanged()` auf – ebenso beim Zurückkehren in den Tab. *Listings* + Header-Badge laden dann neu. Browse (`/`) lädt bewusst nicht automatisch neu (würde „Load more“ zurücksetzen).
 
 ### API (`frontend/lib/sawa/api.ts`)
 
@@ -88,7 +88,7 @@ Daten werden **client-seitig** geladen (Pages sind dünne Server-Components, die
 | Feed | `getFeed(n)` → `FeedItem[]`: `direction`, `score`, `factors`, `distance_km`, `offer`, `demand`, `product`, `partner`, `match` |
 | Browse (**öffentlich**) | `browseOffers({ query, unit, expiresAfter, maxKm, sort, limit, offset })` → `{ items, total }` (RPC `browse_offers`: nur öffentliche Felder, ohne Kontakt-Mail/Koordinaten; eingeloggt ohne eigene Angebote + mit `distance_km`) |
 | Matches | `requestOffer(offerId, qty?, message?)` (legt Demand bei Bedarf selbst an), `proposeMatch(offerId, demandId, qty?, message?)`, `acceptMatch`, `rejectMatch`, `cancelMatch`, `completeMatch`, `myMatches(status?)` (Partner inkl. `contact_mail`, falls sichtbar) |
-| My listings | `myListings()` → Offers/Demands, je mit `contacts: ListingContact[]` (Matches + laufende Kontakte zusammengeführt, `state`: `incoming` \| `accepted` \| `outgoing` \| `possible`, sortiert) · `getInbox()` → `{ received, sent, active, history, actionCount }` |
+| Listings | `myListings()` → Offers/Demands, je mit `contacts: ListingContact[]` (Matches + laufende Kontakte zusammengeführt, `state`: `incoming` \| `accepted` \| `outgoing` \| `possible`, sortiert) · `getInbox()` → `{ received, sent, active, history, actionCount }` |
 
 Alle Funktionen werfen bei Fehlern. `facility_id` wird nie mitgeschickt – die DB setzt sie auf den eingeloggten User.
 
@@ -164,7 +164,7 @@ proposed ──accept──▶ accepted ──complete──▶ completed  (Meng
 
 7 Offers, 6 Demands mit **echten Produkten** aus dem WHO-eEML-Import (Voraussetzung: Importer lief). Erneutes Ausführen löscht alle `@demo.sawa.app`-Accounts samt Daten – gut zum Zurücksetzen nach einer Demo.
 
-**Demo-Story:** als Talatona → *My listings* → unter „Amoxicillin“ bei São Lucas *Reach out* + Nachricht → als São Lucas: Badge an *My listings*, Nachricht aufklappen → *Accept* / *Email* → als Talatona *Confirm receipt* → Gesuch erledigt.
+**Demo-Story:** als Talatona → *Listings* → unter „Amoxicillin“ bei São Lucas *Reach out* + Nachricht → als São Lucas: Badge an *Listings*, Nachricht aufklappen → *Accept* / *Email* → als Talatona *Confirm receipt* → Gesuch erledigt.
 
 ## Offen / Ideen
 

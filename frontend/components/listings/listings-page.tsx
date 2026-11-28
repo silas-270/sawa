@@ -9,7 +9,7 @@ import { ListingList } from "./listing-list";
 import { NewListingForm, type Mode } from "./new-listing-form";
 import { ListingsSkeleton } from "./listing-list";
 
-/** "My listings": my needs/surplus, each with its matching clinics and contacts. */
+/** "Listings": my needs/surplus, each with its matching clinics and contacts. */
 export function ListingsPage() {
   const [refreshKey, setRefreshKey] = useState(0);
   const [creating, setCreating] = useState(false);
@@ -19,7 +19,7 @@ export function ListingsPage() {
   return (
     <div className="grid gap-8">
       <div className="flex flex-wrap items-start justify-between gap-4">
-        <h1 className="text-3xl font-semibold tracking-tight">My listings</h1>
+        <h1 className="text-3xl font-semibold tracking-tight">Listings</h1>
         <RequireLogin what="" quiet>
           <Button size="lg" className="bg-emerald-800 text-white hover:bg-emerald-900" onClick={() => create("offer")}>
             <Plus aria-hidden="true" /> New listing
