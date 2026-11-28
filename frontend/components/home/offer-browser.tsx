@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { ChevronDown, PackageOpen, Search, SearchX } from "lucide-react";
+import { ChevronDown, MessageSquare, PackageOpen, Search, SearchX } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { OfferDetailDialog } from "@/components/offer-detail-dialog";
@@ -134,18 +134,15 @@ export function OfferBrowser({ signedIn, onRequested }: { signedIn: boolean; onR
       {error && <ErrorState message={error} onRetry={() => setReloadKey((k) => k + 1)} className="mb-3" />}
 
       {firstLoad && (
-        <LoadingRegion label="Loading available medicines" className="grid gap-3">
+        <LoadingRegion label="Loading available medicines" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {[0, 1, 2, 3, 4].map((i) => (
             <div key={i} className="relative grid gap-3 overflow-hidden rounded-xl border bg-card py-4 pl-5 pr-4">
               <CardStripe className="bg-muted" />
-              <span className="flex justify-between gap-4">
-                <Skeleton className="h-4.5 w-1/2" />
-                <Skeleton className="h-3.5 w-14" />
-              </span>
-              <span className="flex items-end justify-between gap-4">
-                <Skeleton className="h-8 w-28" />
-                <Skeleton className="h-8 w-36" />
-              </span>
+              <Skeleton className="h-4.5 w-3/4" />
+              <Skeleton className="h-3.5 w-24" />
+              <Skeleton className="mt-3 h-8 w-28" />
+              <Skeleton className="h-6 w-2/3" />
+              <Skeleton className="h-8 w-full rounded-lg" />
             </div>
           ))}
         </LoadingRegion>
@@ -184,31 +181,34 @@ export function OfferBrowser({ signedIn, onRequested }: { signedIn: boolean; onR
         )
       )}
 
-      <ul className={cn("grid gap-3 transition-opacity", loading && !loadingMore && items.length > 0 && "opacity-60")} aria-busy={loading || loadingMore}>
+      <ul className={cn("grid gap-3 transition-opacity sm:grid-cols-2 lg:grid-cols-3", loading && !loadingMore && items.length > 0 && "opacity-60")} aria-busy={loading || loadingMore}>
         {items.map((item) => {
           const soon = expiresSoon(item.offer.expiry_date);
           const exp = expiryText(item.offer.expiry_date);
           const distance = km(item.distance_km);
           return (
-            <li key={item.offer.id}>
+            <li key={item.offer.id} className="flex">
               <button
                 type="button"
                 onClick={() => setSelected(item)}
-                aria-label={`${item.product.name}, ${item.facility.name}, ${exp}`}
-                className="relative grid w-full gap-1 overflow-hidden rounded-xl border bg-card py-4 pl-5 pr-4 text-left transition-colors hover:border-emerald-300 hover:bg-emerald-50/50"
+                aria-label={`Reach out about ${item.product.name} from ${item.facility.name}, ${exp}`}
+                className="group relative flex w-full flex-col gap-1 overflow-hidden rounded-xl border bg-card py-4 pl-5 pr-4 text-left transition-colors hover:border-emerald-300 hover:bg-emerald-50/50"
               >
                 <CardStripe className={soon ? "bg-amber-400" : "bg-emerald-600"} />
-                <span className="flex items-start gap-3">
-                  <span className="min-w-0 flex-1 truncate font-semibold">{item.product.name}</span>
-                  <span className={cn("pt-0.5 text-xs text-muted-foreground", soon && "font-medium text-amber-800")}>{exp}</span>
+                <span className="line-clamp-2 font-semibold" title={item.product.name}>{item.product.name}</span>
+                <span className="text-xs text-muted-foreground">
+                  <span className={cn(soon && "font-medium text-amber-800")}>{exp}</span>
                 </span>
-                <span className="flex flex-wrap items-end justify-between gap-x-4 gap-y-2">
+                <span className="mt-auto pt-4 pb-3">
                   <BigQuantity kind="surplus" quantity={item.offer.quantity} unit={item.product.base_unit} />
-                  <span className="flex min-w-0 items-center gap-2 pb-0.5 text-sm">
-                    <ClinicAvatar id={item.facility.id} name={item.facility.name} small />
-                    <span className="min-w-0 truncate font-medium">{item.facility.name}</span>
-                    {distance && <span className="shrink-0 text-muted-foreground">· {distance}</span>}
-                  </span>
+                </span>
+                <span className="flex min-w-0 items-center gap-2 border-t border-border/60 pt-3 text-sm">
+                  <ClinicAvatar id={item.facility.id} name={item.facility.name} small />
+                  <span className="min-w-0 flex-1 truncate font-medium" title={item.facility.name}>{item.facility.name}</span>
+                  {distance && <span className="shrink-0 text-xs text-muted-foreground">{distance}</span>}
+                </span>
+                <span className="mt-3 inline-flex items-center justify-center gap-1.5 rounded-lg border border-emerald-800/15 bg-emerald-50 py-1.5 text-sm font-medium text-emerald-900 transition-colors group-hover:border-emerald-800 group-hover:bg-emerald-800 group-hover:text-white">
+                  <MessageSquare aria-hidden="true" className="size-4" /> Reach out
                 </span>
               </button>
             </li>
