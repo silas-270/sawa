@@ -95,6 +95,103 @@ export type Database = {
         }
         Relationships: []
       }
+      facility_routes: {
+        Row: {
+          distance_km: number
+          duration_min: number | null
+          from_id: string
+          source: string
+          to_id: string
+          updated_at: string
+        }
+        Insert: {
+          distance_km: number
+          duration_min?: number | null
+          from_id: string
+          source: string
+          to_id: string
+          updated_at?: string
+        }
+        Update: {
+          distance_km?: number
+          duration_min?: number | null
+          from_id?: string
+          source?: string
+          to_id?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "facility_routes_from_id_fkey"
+            columns: ["from_id"]
+            isOneToOne: false
+            referencedRelation: "facilities"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "facility_routes_to_id_fkey"
+            columns: ["to_id"]
+            isOneToOne: false
+            referencedRelation: "facilities"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      matches: {
+        Row: {
+          created_at: string
+          demand_id: string
+          id: string
+          offer_id: string
+          proposed_by: string
+          quantity: number
+          status: Database["public"]["Enums"]["match_status"]
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          demand_id: string
+          id?: string
+          offer_id: string
+          proposed_by: string
+          quantity: number
+          status?: Database["public"]["Enums"]["match_status"]
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          demand_id?: string
+          id?: string
+          offer_id?: string
+          proposed_by?: string
+          quantity?: number
+          status?: Database["public"]["Enums"]["match_status"]
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "matches_demand_id_fkey"
+            columns: ["demand_id"]
+            isOneToOne: false
+            referencedRelation: "demands"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "matches_offer_id_fkey"
+            columns: ["offer_id"]
+            isOneToOne: false
+            referencedRelation: "offers"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "matches_proposed_by_fkey"
+            columns: ["proposed_by"]
+            isOneToOne: false
+            referencedRelation: "facilities"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       offers: {
         Row: {
           batch_no: string | null
@@ -148,25 +245,43 @@ export type Database = {
           attributes: Json
           base_unit: string
           created_at: string
-          eml_code: string | null
+          external_ids: Json
           id: string
           name: string
+          source: string
         }
         Insert: {
           attributes?: Json
           base_unit: string
           created_at?: string
-          eml_code?: string | null
+          external_ids?: Json
           id?: string
           name: string
+          source?: string
         }
         Update: {
           attributes?: Json
           base_unit?: string
           created_at?: string
-          eml_code?: string | null
+          external_ids?: Json
           id?: string
           name?: string
+          source?: string
+        }
+        Relationships: []
+      }
+      ranking_weights: {
+        Row: {
+          factor: string
+          weight: number
+        }
+        Insert: {
+          factor: string
+          weight: number
+        }
+        Update: {
+          factor?: string
+          weight?: number
         }
         Relationships: []
       }
@@ -176,16 +291,31 @@ export type Database = {
     }
     Functions: {
       delete_my_account: { Args: never; Returns: undefined }
+      facility_distance: { Args: { a: string; b: string }; Returns: number }
       get_feed: {
         Args: { n?: number }
         Returns: {
           demand: Json
           direction: string
+          distance_km: number
+          factors: Json
+          match: Json
           offer: Json
           partner: Json
           product: Json
           score: number
         }[]
+      }
+      haversine_km: {
+        Args: { lat1: number; lat2: number; lng1: number; lng2: number }
+        Returns: number
+      }
+      match_factors: {
+        Args: {
+          d: Database["public"]["Tables"]["demands"]["Row"]
+          o: Database["public"]["Tables"]["offers"]["Row"]
+        }
+        Returns: Json
       }
       match_score: {
         Args: {
@@ -194,9 +324,57 @@ export type Database = {
         }
         Returns: number
       }
+      propose_match: {
+        Args: { p_demand_id: string; p_offer_id: string; p_quantity?: number }
+        Returns: {
+          created_at: string
+          demand_id: string
+          id: string
+          offer_id: string
+          proposed_by: string
+          quantity: number
+          status: Database["public"]["Enums"]["match_status"]
+          updated_at: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "matches"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      score_from_factors: { Args: { factors: Json }; Returns: number }
+      transition_match: {
+        Args: {
+          p_match_id: string
+          p_status: Database["public"]["Enums"]["match_status"]
+        }
+        Returns: {
+          created_at: string
+          demand_id: string
+          id: string
+          offer_id: string
+          proposed_by: string
+          quantity: number
+          status: Database["public"]["Enums"]["match_status"]
+          updated_at: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "matches"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
     }
     Enums: {
       listing_status: "active" | "closed"
+      match_status:
+        | "proposed"
+        | "accepted"
+        | "completed"
+        | "rejected"
+        | "cancelled"
       owner_type: "public" | "ngo" | "private_non_profit"
       urgency: "low" | "medium" | "high"
     }
@@ -327,6 +505,13 @@ export const Constants = {
   public: {
     Enums: {
       listing_status: ["active", "closed"],
+      match_status: [
+        "proposed",
+        "accepted",
+        "completed",
+        "rejected",
+        "cancelled",
+      ],
       owner_type: ["public", "ngo", "private_non_profit"],
       urgency: ["low", "medium", "high"],
     },

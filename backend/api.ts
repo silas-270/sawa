@@ -16,6 +16,14 @@ export type Demand = Tables<'demands'>
 export type OwnerType = Enums<'owner_type'>
 export type Urgency = Enums<'urgency'>
 export type ListingStatus = Enums<'listing_status'>
+export type Match = Tables<'matches'>
+export type MatchStatus = Enums<'match_status'>
+
+/** Known keys of products.external_ids – open for more sources. */
+export type ProductExternalIds = { eml?: string; atc?: string; rxcui?: string; msf?: string; [source: string]: string | undefined }
+
+/** Ranking factors, each 0..1. Keys can grow over time (see ranking_weights). */
+export type MatchFactors = { coverage: number; expiry: number; distance: number; urgency: number; [factor: string]: number }
 
 /** Facility data collected at signup (stored in user metadata, turned into a facility by a DB trigger). */
 export type FacilitySignup = {
@@ -41,15 +49,25 @@ export type DemandWithProduct = Demand & { product: Product }
  * One match in the feed.
  *  incoming = my demand ↔ someone else's offer  (I could receive)
  *  outgoing = my offer  ↔ someone else's demand (I could give)
- * `partner` is always the OTHER facility. `score` is 0..1, higher = better.
+ * `partner` is always the OTHER facility. `score` is 0..1, higher = better,
+ * `factors` explains the score. `match` is the open match of this pair (or null).
  */
 export type FeedItem = {
   direction: 'incoming' | 'outgoing'
   score: number
+  factors: MatchFactors
+  distance_km: number | null
   offer: Offer
   demand: Demand
   product: Product
   partner: Facility
+  match: Match | null
+}
+
+export type MatchWithDetails = Match & {
+  offer: Offer & { facility: Facility }
+  demand: Demand & { facility: Facility }
+  product: Product
 }
 
 export type BrowseOptions = {
@@ -180,6 +198,38 @@ export function createSawaApi(supabase: SupabaseClient<Database>) {
     // ── Feed: top-n matches (ranking lives in SQL: match_score) ───────
     async getFeed(n = 20): Promise<FeedItem[]> {
       return unwrap(await supabase.rpc('get_feed', { n })) as unknown as FeedItem[]
+    },
+
+    // ── Matches: propose → accept/reject → complete (or cancel) ───────
+    /** Either side may propose. quantity defaults to min(offer, demand). */
+    async proposeMatch(offerId: string, demandId: string, quantity?: number): Promise<Match> {
+      return unwrap(await supabase.rpc('propose_match', { p_offer_id: offerId, p_demand_id: demandId, p_quantity: quantity }))
+    },
+    /** Only the counterparty (not the proposer). */
+    async acceptMatch(matchId: string): Promise<Match> {
+      return unwrap(await supabase.rpc('transition_match', { p_match_id: matchId, p_status: 'accepted' }))
+    },
+    /** Only the counterparty (not the proposer). */
+    async rejectMatch(matchId: string): Promise<Match> {
+      return unwrap(await supabase.rpc('transition_match', { p_match_id: matchId, p_status: 'rejected' }))
+    },
+    /** Either side, while proposed or accepted. */
+    async cancelMatch(matchId: string): Promise<Match> {
+      return unwrap(await supabase.rpc('transition_match', { p_match_id: matchId, p_status: 'cancelled' }))
+    },
+    /** Only the recipient (demand owner) confirms receipt; deducts quantities, closes used-up listings. */
+    async completeMatch(matchId: string): Promise<Match> {
+      return unwrap(await supabase.rpc('transition_match', { p_match_id: matchId, p_status: 'completed' }))
+    },
+    /** All matches I'm involved in (as donor or recipient), newest first. */
+    async myMatches(status?: MatchStatus[]): Promise<MatchWithDetails[]> {
+      let q = supabase
+        .from('matches')
+        .select('*, offer:offers!inner(*, facility:facilities!inner(*), product:products!inner(*)), demand:demands!inner(*, facility:facilities!inner(*))')
+        .order('updated_at', { ascending: false })
+      if (status?.length) q = q.in('status', status)
+      const rows = unwrap(await q) as unknown as (Match & { offer: Offer & { facility: Facility; product: Product }; demand: Demand & { facility: Facility } })[]
+      return rows.map(({ offer: { product, ...offer }, ...rest }) => ({ ...rest, offer, product }))
     },
 
     // ── Browse: search active offers ──────────────────────────────────

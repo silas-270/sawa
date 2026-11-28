@@ -1,10 +1,10 @@
--- Sawa – demo seed data (fictional facilities, placeholder EML codes)
+-- Sawa – demo seed data (fictional facilities, placeholder EML codes in products.external_ids)
 -- Re-runnable. Creates demo LOGINS (password for all: sawa-demo-1234).
 -- Facilities are created by the signup trigger from raw_user_meta_data.
 
 -- ─── Reset demo data ────────────────────────────────────────────────────
 delete from auth.users where email like '%@demo.sawa.app';    -- cascades to facilities/offers/demands
-delete from public.products where eml_code like 'DEMO-%';
+delete from public.products where external_ids->>'eml' like 'DEMO-%';
 
 -- ─── Demo accounts (= facilities) ───────────────────────────────────────
 with accounts(email, meta) as (values
@@ -32,13 +32,16 @@ select gen_random_uuid(), u.id, u.id::text, 'email',
 from new_users u;
 
 -- ─── Products ───────────────────────────────────────────────────────────
-insert into public.products (name, eml_code, base_unit, attributes) values
+insert into public.products (name, external_ids, base_unit, attributes, source)
+select v.name, jsonb_build_object('eml', v.code), v.base_unit, v.attributes::jsonb, 'manual'
+from (values
   ('Amoxicillin 500 mg',                 'DEMO-AMOX-500',  'capsule', '{"form":"capsule","strength":"500 mg"}'),
   ('Paracetamol 500 mg',                 'DEMO-PARA-500',  'tablet',  '{"form":"tablet","strength":"500 mg"}'),
   ('Oral Rehydration Salts',             'DEMO-ORS',       'sachet',  '{"form":"powder"}'),
   ('Artemether/Lumefantrine 20/120 mg',  'DEMO-AL-20-120', 'tablet',  '{"form":"tablet","strength":"20/120 mg"}'),
   ('Metformin 500 mg',                   'DEMO-METF-500',  'tablet',  '{"form":"tablet","strength":"500 mg"}'),
-  ('Insulin (human, soluble) 100 IU/ml', 'DEMO-INS-100',   'ml',      '{"form":"injection","strength":"100 IU/ml","cold_chain":true}');
+  ('Insulin (human, soluble) 100 IU/ml', 'DEMO-INS-100',   'ml',      '{"form":"injection","strength":"100 IU/ml","cold_chain":true}')
+) as v(name, code, base_unit, attributes);
 
 -- ─── Offers (surplus) ───────────────────────────────────────────────────
 insert into public.offers (facility_id, product_id, batch_no, expiry_date, quantity)
@@ -54,7 +57,7 @@ from (values
 ) as v(email, eml, batch_no, expiry_date, quantity)
 join auth.users u on u.email = v.email
 join public.facilities f on f.id = u.id
-join public.products p on p.eml_code = v.eml;
+join public.products p on p.external_ids->>'eml' = v.eml;
 
 -- ─── Demands (active searches) ──────────────────────────────────────────
 insert into public.demands (facility_id, product_id, quantity, urgency)
@@ -69,4 +72,4 @@ from (values
 ) as v(email, eml, quantity, urgency)
 join auth.users u on u.email = v.email
 join public.facilities f on f.id = u.id
-join public.products p on p.eml_code = v.eml;
+join public.products p on p.external_ids->>'eml' = v.eml;
