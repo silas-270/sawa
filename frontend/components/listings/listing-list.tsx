@@ -1,11 +1,12 @@
 "use client";
 
 import { Children, useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
-import { ArrowDownToLine, ArrowUpDown, ArrowUpFromLine, Check, ChevronDown, Mail, MessageSquare, Pencil, Plus } from "lucide-react";
+import { ArrowDownToLine, ArrowUpFromLine, Check, ChevronDown, Mail, MessageSquare, Pencil, Plus } from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { ReachOutForm } from "@/components/reach-out-form";
+import { BigQuantity, CardStripe, ClinicAvatar, SectionLabel, SortSelect } from "@/components/listing-ui";
 import { ErrorState, LoadingRegion, Skeleton, Spinner } from "@/components/states";
 import type { Mode } from "./new-listing-form";
 import { cn } from "@/lib/utils";
@@ -247,33 +248,13 @@ function sortSurplus(list: OfferRow[], sort: SurplusSort, unread: (o: OfferRow) 
   return [...list].sort(cmp[sort]);
 }
 
-function SortSelect<T extends string>({ value, options, onChange }: { value: T; options: Record<T, string>; onChange: (v: T) => void }) {
-  return (
-    <label className="flex items-center gap-1.5 text-sm text-muted-foreground">
-      <ArrowUpDown aria-hidden="true" className="size-3.5" />
-      <span className="sr-only">Sort by</span>
-      <select
-        value={value}
-        onChange={(e) => onChange(e.target.value as T)}
-        className="cursor-pointer rounded-md bg-transparent py-1 pr-1 font-medium text-foreground outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
-      >
-        {(Object.keys(options) as T[]).map((k) => <option key={k} value={k}>{options[k]}</option>)}
-      </select>
-    </label>
-  );
-}
-
 function Section({ id, title, count, empty, action, refreshing, children }: { id: string; title: string; count: number; empty: ReactNode; action?: ReactNode; refreshing?: boolean; children: ReactNode }) {
   const [showAll, setShowAll] = useState(false);
   const items = Children.toArray(children);
   return (
     <section aria-labelledby={id} className="grid gap-3">
       <div className="flex items-center justify-between gap-4">
-        <h2 id={id} className="flex items-center gap-2 text-sm font-semibold uppercase tracking-wide text-muted-foreground">
-          {title}
-          <span className="rounded-full bg-muted px-2 py-0.5 text-xs tabular-nums">{count}</span>
-          {refreshing && <Spinner className="size-3.5" />}
-        </h2>
+        <SectionLabel id={id} count={count} refreshing={refreshing && <Spinner className="size-3.5" />}>{title}</SectionLabel>
         {count > 1 && action}
       </div>
       {count === 0 ? empty : showAll ? items : items.slice(0, SECTION_LIMIT)}
@@ -323,12 +304,11 @@ export function ListingCard({
   const unread = opened ? 0 : (news?.length ?? 0);
   const [showAll, setShowAll] = useState(false);
   const visible = showAll ? contacts : contacts.slice(0, 4);
-  const unitLabel = qty(quantity, unit).replace(/^[\d,.]+\s/, "");
   const matchesLabel = `${contacts.length} ${contacts.length === 1 ? "match" : "matches"}`;
 
   return (
     <article className="relative overflow-hidden rounded-xl border bg-card" title={label} aria-label={label}>
-      <span aria-hidden="true" className={cn("absolute inset-y-0 left-0 w-1", stripe)} />
+      <CardStripe className={stripe} />
       <div className="grid gap-1 py-4 pl-5 pr-4">
         <div className="flex items-start gap-3">
           <h3 className="min-w-0 flex-1 truncate font-semibold">{name}</h3>
@@ -336,17 +316,7 @@ export function ListingCard({
           <Button size="icon-sm" variant="ghost" aria-label="Edit" title="Edit" onClick={onEdit} className="-mt-1"><Pencil /></Button>
         </div>
         <div className="flex items-end justify-between gap-4">
-          <p className="flex items-center gap-2">
-            {kind === "need" ? (
-              <ArrowDownToLine role="img" aria-label="Needed" className="size-6 shrink-0 text-sky-600" strokeWidth={2.25} />
-            ) : (
-              <ArrowUpFromLine role="img" aria-label="Available" className="size-6 shrink-0 text-emerald-600" strokeWidth={2.25} />
-            )}
-            <span className="flex items-baseline gap-1.5">
-              <span className="text-3xl font-semibold tabular-nums tracking-tight">{quantity.toLocaleString("en")}</span>
-              <span className="text-sm text-muted-foreground">{unitLabel}</span>
-            </span>
-          </p>
+          <BigQuantity kind={kind} quantity={quantity} unit={unit} />
           {contacts.length === 0 ? (
             <span className="pb-1 text-right text-sm text-muted-foreground" title={kind === "need" ? "As soon as a clinic offers this, it shows up here." : "As soon as a clinic needs this, it shows up here."}>
               No matches yet
@@ -572,31 +542,8 @@ function EditOfferDialog({ o, open, onOpenChange, onChange }: { o: OfferRow; ope
   );
 }
 
-function initials(name: string): string {
-  const words = name.split(/\s+/).filter((w) => /^[A-ZÀ-Ý]/.test(w));
-  return (words.length ? words : name.split(/\s+/)).slice(0, 2).map((w) => w[0]).join("").toUpperCase();
-}
-
-const avatarColors = ["bg-violet-100 text-violet-900", "bg-sky-100 text-sky-900", "bg-rose-100 text-rose-900", "bg-amber-100 text-amber-900", "bg-teal-100 text-teal-900"];
-function avatarColor(id: string): string {
-  let h = 0;
-  for (const ch of id) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
-  return avatarColors[h % avatarColors.length];
-}
-
 function Avatar({ c, small }: { c: ListingContact; small?: boolean }) {
-  return (
-    <span
-      aria-hidden="true"
-      className={cn(
-        "grid shrink-0 place-items-center rounded-full font-semibold",
-        small ? "size-6 text-[10px] ring-2 ring-card" : "size-9 text-xs",
-        avatarColor(c.partner.id),
-      )}
-    >
-      {initials(c.partner.name)}
-    </span>
-  );
+  return <ClinicAvatar id={c.partner.id} name={c.partner.name} small={small} />;
 }
 
 /** How much of my listing this contact covers: green = all, amber = at least half, red = less. */

@@ -2,23 +2,25 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { PackageOpen, Search, SearchX } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
+import { ChevronDown, PackageOpen, Search, SearchX } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { OfferDetailDialog } from "@/components/offer-detail-dialog";
+import { BigQuantity, CardStripe, ClinicAvatar, SectionLabel, SortSelect } from "@/components/listing-ui";
 import { EmptyState, ErrorState, LoadingRegion, Skeleton, Spinner } from "@/components/states";
 import { buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { SIGN_UP_HREF } from "@/lib/sawa/client";
 import { api } from "@/lib/sawa/client";
 import { errorMessage, useDebounced } from "@/lib/sawa/hooks";
-import { expiresSoon, expiryText, km, qty } from "@/lib/sawa/format";
+import { expiresSoon, expiryText, km } from "@/lib/sawa/format";
 import type { BrowseItem, BrowseSort } from "@/lib/sawa/api";
 
 const PAGE = 20;
 const UNITS = ["tablet", "capsule", "ml", "vial", "ampoule", "sachet", "unit"];
 const selectClass = "h-8 rounded-lg border border-input bg-background px-2 text-sm";
+
+const sortLabels: Record<BrowseSort, string> = { expiry: "Expiring first", distance: "Nearest first", quantity: "Largest quantity" };
 
 function isoInDays(days: number) {
   const d = new Date();
@@ -84,19 +86,9 @@ export function OfferBrowser({ signedIn, onRequested }: { signedIn: boolean; onR
 
   return (
     <section aria-labelledby="available-medicines">
-      <div className="mb-4 flex flex-wrap items-end justify-between gap-2">
-        <h2 id="available-medicines" className="text-xl font-semibold tracking-tight">Available medicines</h2>
-        {firstLoad ? (
-          <Skeleton className="h-4 w-16" />
-        ) : !error && (
-          <span className="flex items-center gap-1.5 text-sm text-muted-foreground" aria-live="polite">
-            {loading && <Spinner className="size-3.5" />}
-            {total} {total === 1 ? "offer" : "offers"}
-          </span>
-        )}
-      </div>
+      <h1 id="available-medicines" className="mb-6 text-3xl font-semibold tracking-tight">Available medicines</h1>
 
-      <div className="mb-4 grid gap-3 rounded-xl border bg-card p-4">
+      <div className="mb-8 grid gap-3 rounded-xl border bg-card p-4">
         <label className="relative">
           <span className="sr-only">Search medicines</span>
           <Search aria-hidden="true" className="absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
@@ -121,25 +113,39 @@ export function OfferBrowser({ signedIn, onRequested }: { signedIn: boolean; onR
               <option value="50">Within 50 km</option>
             </select>
           )}
-          <select aria-label="Sort" className={`${selectClass} ml-auto`} value={sort} onChange={(e) => setSort(e.target.value as BrowseSort)}>
-            <option value="expiry">Sort: expiring first</option>
-            {signedIn && <option value="distance">Sort: nearest first</option>}
-            <option value="quantity">Sort: largest quantity</option>
-          </select>
         </div>
+      </div>
+
+      <div className="mb-3 flex items-center justify-between gap-4">
+        {firstLoad ? (
+          <Skeleton className="h-5 w-28" />
+        ) : (
+          <SectionLabel count={error ? undefined : total} refreshing={loading && <Spinner className="size-3.5" />}>
+            <span aria-live="polite">Offers</span>
+          </SectionLabel>
+        )}
+        <SortSelect
+          value={sort}
+          onChange={setSort}
+          options={signedIn ? sortLabels : { expiry: sortLabels.expiry, quantity: sortLabels.quantity }}
+        />
       </div>
 
       {error && <ErrorState message={error} onRetry={() => setReloadKey((k) => k + 1)} className="mb-3" />}
 
       {firstLoad && (
-        <LoadingRegion label="Loading available medicines" className="grid gap-2">
+        <LoadingRegion label="Loading available medicines" className="grid gap-3">
           {[0, 1, 2, 3, 4].map((i) => (
-            <div key={i} className="grid gap-2.5 rounded-xl border bg-card p-4">
+            <div key={i} className="relative grid gap-3 overflow-hidden rounded-xl border bg-card py-4 pl-5 pr-4">
+              <CardStripe className="bg-muted" />
               <span className="flex justify-between gap-4">
-                <Skeleton className="h-4.5 w-2/5" />
-                <Skeleton className="h-4.5 w-20" />
+                <Skeleton className="h-4.5 w-1/2" />
+                <Skeleton className="h-3.5 w-14" />
               </span>
-              <Skeleton className="h-3.5 w-3/5" />
+              <span className="flex items-end justify-between gap-4">
+                <Skeleton className="h-8 w-28" />
+                <Skeleton className="h-8 w-36" />
+              </span>
             </div>
           ))}
         </LoadingRegion>
@@ -178,33 +184,42 @@ export function OfferBrowser({ signedIn, onRequested }: { signedIn: boolean; onR
         )
       )}
 
-      <ul className={cn("grid gap-2 transition-opacity", loading && !loadingMore && items.length > 0 && "opacity-60")} aria-busy={loading || loadingMore}>
-        {items.map((item) => (
-          <li key={item.offer.id}>
-            <button
-              type="button"
-              onClick={() => setSelected(item)}
-              className="grid w-full gap-1 rounded-xl border bg-card p-4 text-left transition-colors hover:border-emerald-300 hover:bg-emerald-50/50"
-            >
-              <span className="flex flex-wrap items-baseline justify-between gap-x-4">
-                <span className="font-medium">{item.product.name}</span>
-                <span className="text-sm font-medium text-emerald-900">{qty(item.offer.quantity, item.product.base_unit)}</span>
-              </span>
-              <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
-                <span>{item.facility.name}</span>
-                {km(item.distance_km) && <span>· {km(item.distance_km)}</span>}
-                <span>· {expiryText(item.offer.expiry_date)}</span>
-                {expiresSoon(item.offer.expiry_date) && <Badge className="bg-amber-100 text-amber-950">Expiring soon</Badge>}
-              </span>
-            </button>
-          </li>
-        ))}
+      <ul className={cn("grid gap-3 transition-opacity", loading && !loadingMore && items.length > 0 && "opacity-60")} aria-busy={loading || loadingMore}>
+        {items.map((item) => {
+          const soon = expiresSoon(item.offer.expiry_date);
+          const exp = expiryText(item.offer.expiry_date);
+          const distance = km(item.distance_km);
+          return (
+            <li key={item.offer.id}>
+              <button
+                type="button"
+                onClick={() => setSelected(item)}
+                aria-label={`${item.product.name}, ${item.facility.name}, ${exp}`}
+                className="relative grid w-full gap-1 overflow-hidden rounded-xl border bg-card py-4 pl-5 pr-4 text-left transition-colors hover:border-emerald-300 hover:bg-emerald-50/50"
+              >
+                <CardStripe className={soon ? "bg-amber-400" : "bg-emerald-600"} />
+                <span className="flex items-start gap-3">
+                  <span className="min-w-0 flex-1 truncate font-semibold">{item.product.name}</span>
+                  <span className={cn("pt-0.5 text-xs text-muted-foreground", soon && "font-medium text-amber-800")}>{exp}</span>
+                </span>
+                <span className="flex flex-wrap items-end justify-between gap-x-4 gap-y-2">
+                  <BigQuantity kind="surplus" quantity={item.offer.quantity} unit={item.product.base_unit} />
+                  <span className="flex min-w-0 items-center gap-2 pb-0.5 text-sm">
+                    <ClinicAvatar id={item.facility.id} name={item.facility.name} small />
+                    <span className="min-w-0 truncate font-medium">{item.facility.name}</span>
+                    {distance && <span className="shrink-0 text-muted-foreground">· {distance}</span>}
+                  </span>
+                </span>
+              </button>
+            </li>
+          );
+        })}
       </ul>
 
       {items.length < total && (
-        <div className="mt-4 flex justify-center">
-          <Button variant="outline" onClick={loadMore} disabled={loading || loadingMore}>
-            {loadingMore ? <><Spinner /> Loading…</> : `Load more (${total - items.length} left)`}
+        <div className="mt-3 flex justify-center">
+          <Button variant="outline" className="rounded-full bg-card" onClick={loadMore} disabled={loading || loadingMore}>
+            {loadingMore ? <><Spinner /> Loading…</> : <>Show {Math.min(PAGE, total - items.length)} more <ChevronDown aria-hidden="true" /></>}
           </Button>
         </div>
       )}
