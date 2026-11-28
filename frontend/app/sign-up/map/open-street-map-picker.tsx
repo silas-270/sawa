@@ -1,12 +1,14 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import { MapPinIcon } from "@phosphor-icons/react";
 import type { LatLng, Map, Marker } from "leaflet";
 import { luanda, type ClinicLocation } from "@/lib/clinic-location";
 import "leaflet/dist/leaflet.css";
 
 export function OpenStreetMapPicker({ onSelect }: { onSelect: (point: ClinicLocation) => void }) {
   const container = useRef<HTMLDivElement>(null);
+  const pin = useRef<HTMLSpanElement>(null);
 
   useEffect(() => {
     let disposed = false;
@@ -14,7 +16,7 @@ export function OpenStreetMapPicker({ onSelect }: { onSelect: (point: ClinicLoca
 
     async function initialize() {
       const leaflet = await import("leaflet");
-      if (disposed || !container.current) return;
+      if (disposed || !container.current || !pin.current) return;
 
       const picker = leaflet.map(container.current, { minZoom: 2 }).setView(luanda, 13);
       map = picker;
@@ -26,9 +28,9 @@ export function OpenStreetMapPicker({ onSelect }: { onSelect: (point: ClinicLoca
       let marker: Marker | undefined;
       const icon = leaflet.divIcon({
         className: "bg-transparent",
-        html: '<span class="block size-6 -rotate-45 rounded-[50%_50%_50%_0] border-2 border-white bg-emerald-700 shadow-md"></span>',
-        iconSize: [24, 24],
-        iconAnchor: [12, 27],
+        html: pin.current.cloneNode(true) as HTMLSpanElement,
+        iconSize: [28, 28],
+        iconAnchor: [14, 27],
       });
 
       function placePin(position: LatLng) {
@@ -59,6 +61,11 @@ export function OpenStreetMapPicker({ onSelect }: { onSelect: (point: ClinicLoca
   return (
     <div className="relative isolate h-dvh">
       <div ref={container} className="size-full" aria-label="OpenStreetMap location picker" />
+      <div hidden>
+        <span ref={pin} className="block text-emerald-800">
+          <MapPinIcon weight="duotone" aria-hidden="true" size={28} className="drop-shadow-sm" />
+        </span>
+      </div>
     </div>
   );
 }

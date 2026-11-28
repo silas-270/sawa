@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Plus } from "lucide-react";
+import { PlusIcon } from "@phosphor-icons/react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { RequireLogin } from "@/components/require-login";
@@ -23,7 +23,7 @@ export function ListingsPage() {
         </div>
         <RequireLogin what="" quiet>
           <Button size="lg" className="bg-emerald-800 text-white hover:bg-emerald-900" onClick={() => setCreating(true)}>
-            <Plus aria-hidden="true" /> New listing
+            <PlusIcon weight="duotone" aria-hidden="true" /> New listing
           </Button>
         </RequireLogin>
       </div>

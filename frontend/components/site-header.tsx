@@ -3,16 +3,15 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useState } from "react";
-import { ChevronDown } from "lucide-react";
+import { CaretDownIcon } from "@phosphor-icons/react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { AuthLinks } from "@/components/auth-links";
 import { api } from "@/lib/sawa/client";
 import { useDataVersion, useLoader, useSession } from "@/lib/sawa/hooks";
 
-// The pill nav buttons from the original design – keep this styling.
 const pillClass =
-  "rounded-full px-4 text-muted-foreground aria-[current=page]:bg-[linear-gradient(90deg,var(--color-emerald-100)_50%,var(--color-emerald-200)_50%)] aria-[current=page]:text-emerald-950 hover:bg-[linear-gradient(90deg,var(--color-emerald-100)_50%,var(--color-emerald-200)_50%)] hover:text-emerald-950 motion-safe:duration-200 motion-safe:hover:[&:not([aria-current=page])]:-rotate-3";
+  "rounded-full border-2 px-4 text-muted-foreground aria-[current=page]:bg-[linear-gradient(90deg,var(--color-emerald-100)_50%,var(--color-emerald-200)_50%)] aria-[current=page]:text-emerald-950 hover:border-[#7b8881] hover:bg-[linear-gradient(90deg,var(--color-emerald-100)_50%,var(--color-emerald-200)_50%)] hover:text-emerald-950 motion-safe:duration-200 motion-safe:hover:-rotate-3";
 
 export function SiteHeader() {
   const pathname = usePathname();
@@ -25,6 +24,7 @@ export function SiteHeader() {
 
   const nav = [
     { href: "/", label: "Medicines", badge: 0 },
+    { href: "/inventory", label: "Inventory", badge: 0 },
     ...(signedIn
       ? [
           { href: "/listings", label: "My listings", badge: actionCount },
@@ -66,7 +66,7 @@ export function SiteHeader() {
           {loading ? null : signedIn ? (
             <div className="relative">
               <Button variant="outline" onClick={() => setMenuOpen((o) => !o)} aria-expanded={menuOpen} aria-haspopup="menu">
-                {facility?.name ?? "My clinic"} <ChevronDown aria-hidden="true" />
+                {facility?.name ?? "My clinic"} <CaretDownIcon weight="duotone" aria-hidden="true" />
               </Button>
               {menuOpen && (
                 <div role="menu" className="absolute right-0 z-20 mt-1 grid min-w-40 rounded-lg border bg-popover p-1 shadow-md">

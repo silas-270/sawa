@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { MessageSquare } from "lucide-react";
+import { ChatTextIcon } from "@phosphor-icons/react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { AuthLinks } from "@/components/auth-links";
@@ -75,7 +75,7 @@ function OfferDetail({ item, signedIn, onRequested }: { item: BrowseItem; signed
         </div>
       ) : (
         <Button className="justify-self-start bg-emerald-800 text-white hover:bg-emerald-900" onClick={() => setContacting(true)}>
-          <MessageSquare aria-hidden="true" /> Reach out
+          <ChatTextIcon weight="duotone" aria-hidden="true" /> Reach out
         </Button>
       )}
 

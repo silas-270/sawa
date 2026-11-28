@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import { ArrowDownLeft, ArrowUpRight, MessageSquare } from "lucide-react";
+import { ArrowDownLeftIcon, ArrowUpRightIcon, ChatTextIcon } from "@phosphor-icons/react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -108,7 +108,7 @@ function Matches({ matches, onContact }: { matches: FeedItem[]; onContact: (f: F
           <li key={`${f.offer.id}:${f.demand.id}`} className="flex flex-wrap items-center justify-between gap-2 rounded-lg px-2 py-1.5 hover:bg-muted/50">
             <span className="grid text-sm">
               <span className="flex items-center gap-1.5">
-                {incoming ? <ArrowDownLeft aria-hidden="true" className="size-4 text-emerald-700" /> : <ArrowUpRight aria-hidden="true" className="size-4 text-amber-700" />}
+                {incoming ? <ArrowDownLeftIcon weight="duotone" aria-hidden="true" className="size-4 text-emerald-700" /> : <ArrowUpRightIcon weight="duotone" aria-hidden="true" className="size-4 text-amber-700" />}
                 <span className="font-medium">{f.partner.name}</span>
                 {incoming ? ` has ${qty(f.offer.quantity, unit)}` : ` needs ${qty(f.demand.quantity, unit)}`}
               </span>
@@ -118,7 +118,7 @@ function Matches({ matches, onContact }: { matches: FeedItem[]; onContact: (f: F
               <a href="#messages" className="text-sm text-emerald-800 underline underline-offset-2">In contact · see messages</a>
             ) : (
               <Button size="sm" variant="outline" onClick={() => onContact(f)}>
-                <MessageSquare aria-hidden="true" /> Reach out
+                <ChatTextIcon weight="duotone" aria-hidden="true" /> Reach out
               </Button>
             )}
           </li>

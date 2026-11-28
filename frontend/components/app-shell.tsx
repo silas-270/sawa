@@ -4,6 +4,7 @@ import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
 import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
+import { cn } from "@/lib/utils";
 
 /**
  * Page chrome.
@@ -25,7 +26,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   return (
     <>
       <SiteHeader />
-      <main className="mx-auto w-full max-w-5xl flex-1 px-5 py-8 sm:px-8 sm:py-10">{children}</main>
+      <main className={cn("mx-auto w-full flex-1 px-5 py-8 sm:px-8 sm:py-10", pathname === "/inventory" ? "max-w-7xl" : "max-w-5xl")}>{children}</main>
       <SiteFooter />
     </>
   );

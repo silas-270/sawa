@@ -1,0 +1,12 @@
+.inventory-outline {
+  border: 2px solid var(--inventory-outline-color, var(--border));
+  border-radius: 0.875rem;
+}
+
+.inventory-outline-panel {
+  border-radius: 1.125rem;
+}
+
+.inventory-outline-chip {
+  border-radius: 999px;
+}

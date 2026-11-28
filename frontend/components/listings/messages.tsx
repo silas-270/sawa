@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { ChevronRight, Mail } from "lucide-react";
+import { CaretRightIcon, EnvelopeSimpleIcon } from "@phosphor-icons/react";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { api } from "@/lib/sawa/client";
@@ -89,7 +89,7 @@ function Conversation({ m, onChange }: { m: InboxItem; onChange: () => void }) {
         className="flex w-full flex-wrap items-center justify-between gap-2 p-4 text-left"
       >
         <span className="flex items-center gap-2 text-sm">
-          <ChevronRight aria-hidden="true" className={`size-4 shrink-0 text-muted-foreground transition-transform ${open ? "rotate-90" : ""}`} />
+          <CaretRightIcon weight="duotone" aria-hidden="true" className={`size-4 shrink-0 text-muted-foreground transition-transform ${open ? "rotate-90" : ""}`} />
           <span>{headline}</span>
         </span>
         <Badge className={canRespond || m.status === "accepted" ? "bg-emerald-100 text-emerald-950" : "bg-muted text-muted-foreground"}>
@@ -124,7 +124,7 @@ function Conversation({ m, onChange }: { m: InboxItem; onChange: () => void }) {
             )}
             {mailto && (
               <a href={mailto} className={buttonVariants({ variant: "outline" })}>
-                <Mail aria-hidden="true" /> Email {m.partner.name}
+                <EnvelopeSimpleIcon weight="duotone" aria-hidden="true" /> Email {m.partner.name}
               </a>
             )}
             {m.status === "accepted" && (
