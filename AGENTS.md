@@ -17,8 +17,8 @@ Hackathon-MVP: Medizinische Einrichtungen bieten **überschüssige Medikamente**
 |---|---|---|
 | `/` | Intro (ausgeloggt) · **Available medicines** (Suche, Filter, Sortierung, „Load more“) · Klick → Detail-Overlay mit *Reach out* (Menge + kurze Nachricht) | öffentlich |
 | `/listings` | *+ New listing* (Dialog, Produkt-Autovervollständigung aus dem WHO-Katalog) · *My needs* / *My surplus* als Karten (je 5 + „Show more“, Sortierung pro Abschnitt) · *History* (geschlossene Listings, aufklappbar) – Details s. „My listings“ unten | 🔒 |
-| `/account` | Klinikdaten + Standort · Login ändern · Account löschen | 🔒 |
-| `/sign-up` (+ `/sign-up/map` im iframe, `/sign-up/confirm` für den Mail-Link) | Registrierung mit Karten-Pin (OpenStreetMap/Leaflet, optional Google Maps) | – |
+| `/account` | Klinikdaten + Standort (Karten-Pin im Modal, `components/location-field.tsx`) · Login ändern · Account löschen | 🔒 |
+| `/sign-up` (+ `/sign-up/map` im iframe, `/sign-up/confirm` für den Mail-Link) | Registrierung; Standort per Karten-Pin im Modal (`LocationField` → iframe `/sign-up/map?lat=&lng=`, OpenStreetMap/Leaflet, optional Google Maps) – keine Koordinaten-Eingabe | – |
 | Login | **noch keine Seite** – „Log in“ ist deaktiviert (`LOGIN_HREF = null` in `lib/sawa/client.ts`) | – |
 
 Header: „Sawa“ + Pill-Nav (*Browse*, *My listings* mit Badge = Summe der ungelesenen Neuigkeiten, s. u.) + rechts *Log in*/*Register clinic* bzw. Klinikname-Menü (*Account*, *Log out*). Footer: WHO-eEML-Quellenangabe (Pflicht). Layout-Logik in `components/app-shell.tsx`.
@@ -32,6 +32,7 @@ frontend/                # Next.js 16 + shadcn (base-ui) – eigene Regeln: fron
   app/                   # page.tsx (/), listings/, account/ – dünne Server-Pages
   components/
     app-shell.tsx, site-header.tsx, site-footer.tsx, auth-links.tsx, require-login.tsx
+    states.tsx           # Skeleton, Spinner, EmptyState, ErrorState – für alle Lade-/Leer-/Fehlerzustände nutzen
     offer-detail-dialog.tsx, reach-out-form.tsx, product-combobox.tsx, clinic-signup-form.tsx
     home/                # home.tsx, offer-browser.tsx
     listings/            # listings-page.tsx, new-listing-form.tsx, listing-list.tsx (Karten, Kontakte, Sortierung, History)

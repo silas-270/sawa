@@ -5,7 +5,13 @@ import type { LatLng, Map, Marker } from "leaflet";
 import { luanda, type ClinicLocation } from "@/lib/clinic-location";
 import "leaflet/dist/leaflet.css";
 
-export function OpenStreetMapPicker({ onSelect }: { onSelect: (point: ClinicLocation) => void }) {
+export function OpenStreetMapPicker({
+  initial,
+  onSelect,
+}: {
+  initial?: ClinicLocation | null;
+  onSelect: (point: ClinicLocation) => void;
+}) {
   const container = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -16,7 +22,7 @@ export function OpenStreetMapPicker({ onSelect }: { onSelect: (point: ClinicLoca
       const leaflet = await import("leaflet");
       if (disposed || !container.current) return;
 
-      const picker = leaflet.map(container.current, { minZoom: 2 }).setView(luanda, 13);
+      const picker = leaflet.map(container.current, { minZoom: 2 }).setView(initial ?? luanda, initial ? 16 : 13);
       map = picker;
       leaflet.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
         maxZoom: 19,
@@ -46,6 +52,9 @@ export function OpenStreetMapPicker({ onSelect }: { onSelect: (point: ClinicLoca
         onSelect({ lat, lng });
       }
 
+      if (initial) {
+        marker = leaflet.marker(initial, { icon, title: "Clinic location", interactive: false, keyboard: false }).addTo(picker);
+      }
       picker.on("click", ({ latlng }) => placePin(latlng));
     }
 
@@ -54,7 +63,7 @@ export function OpenStreetMapPicker({ onSelect }: { onSelect: (point: ClinicLoca
       disposed = true;
       map?.remove();
     };
-  }, [onSelect]);
+  }, [initial, onSelect]);
 
   return (
     <div className="relative isolate h-dvh">

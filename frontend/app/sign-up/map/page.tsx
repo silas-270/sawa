@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { luanda, type ClinicLocation } from "@/lib/clinic-location";
+import { isClinicLocation, luanda, type ClinicLocation } from "@/lib/clinic-location";
 import { OpenStreetMapPicker } from "./open-street-map-picker";
 
 type GoogleMap = {
@@ -62,6 +62,13 @@ function loadGoogleMaps(apiKey: string) {
   return mapsLoad;
 }
 
+/** Existing pin passed by the parent as ?lat=&lng= (null = no pin yet). */
+function initialPin(): ClinicLocation | null {
+  const params = new URLSearchParams(window.location.search);
+  const pin = { lat: Number(params.get("lat")), lng: Number(params.get("lng")) };
+  return params.has("lat") && params.has("lng") && isClinicLocation(pin) ? pin : null;
+}
+
 function reportPin(position: ClinicLocation) {
   window.parent.postMessage({ type: "sawa:clinic-location", position }, window.location.origin);
 }
@@ -69,6 +76,7 @@ function reportPin(position: ClinicLocation) {
 export default function SignupMap() {
   const mapElement = useRef<HTMLDivElement>(null);
   const [status, setStatus] = useState<"loading" | "ready" | "unavailable">("loading");
+  const [initial] = useState(() => (typeof window === "undefined" ? null : initialPin()));
 
   useEffect(() => {
     if (!key) return;
@@ -82,12 +90,13 @@ export default function SignupMap() {
       if (!active || !mapElement.current) return;
 
       const map = new maps.Map(mapElement.current, {
-        center: luanda,
-        zoom: 13,
+        center: initial ?? luanda,
+        zoom: initial ? 16 : 13,
         mapId: "DEMO_MAP_ID",
         clickableIcons: false,
       });
       const marker = new maps.marker.AdvancedMarkerElement({ map, title: "Clinic location" });
+      if (initial) marker.position = initial;
 
       function placePin(position: ClinicLocation) {
         marker.position = position;
@@ -109,10 +118,10 @@ export default function SignupMap() {
       cleanup?.();
       delete mapsWindow.gm_authFailure;
     };
-  }, []);
+  }, [initial]);
 
   if (!key || status === "unavailable") {
-    return <OpenStreetMapPicker onSelect={reportPin} />;
+    return <OpenStreetMapPicker initial={initial} onSelect={reportPin} />;
   }
 
   return (

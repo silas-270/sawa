@@ -8,8 +8,8 @@ import { useLiveUpdates } from "@/lib/sawa/hooks";
 
 /**
  * Page chrome.
- *  - /sign-up/map is rendered inside an iframe of the signup form → no chrome at all
- *  - /sign-up uses the full width (form + map) → header, no content container
+ *  - /sign-up/map is the map picker inside the LocationField modal's iframe → no chrome at all
+ *  - /sign-up renders its own <main> → header, no content container
  *  - everything else → header, centered content container, footer
  */
 export function AppShell({ children }: { children: ReactNode }) {
