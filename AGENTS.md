@@ -1,27 +1,31 @@
 # Sawa
 
-Hackathon-MVP: Medizinische Einrichtungen bieten **überschüssige Medikamente** an (Offers) und stellen **aktive Suchen** ein (Demands). Das Backend findet **Matches** dazwischen. Ziel ist eine überzeugende Demo, kein perfektes System – pragmatisch bauen, nichts überengineeren.
+Hackathon-MVP: Medizinische Einrichtungen bieten **überschüssige Medikamente** an (Offers) und stellen **aktive Suchen** ein (Demands). Das Backend findet **Matches** dazwischen, rankt sie und bildet die Übergabe ab. Ziel ist eine überzeugende Demo – pragmatisch bauen, Architektur offen und erweiterbar halten.
 
 ## Features
 
 1. **Account** erstellen / bearbeiten / löschen – **1 Account = 1 Einrichtung**
 2. **Offer** (Überschuss) und **Demand** (Suche) einstellen
-3. **Matching** im Backend (Postgres)
-4. **Feed**: Top-n Matches mit Score
+3. **Matching** im Backend (Postgres), gerankt über gewichtete Faktoren
+4. **Feed**: Top-n Matches mit Score + Begründung (`factors`)
 5. **Browse**: Angebote durchsuchen
+6. **Match annehmen**: vorschlagen → annehmen/ablehnen → Übergabe bestätigen
 
-## Architektur
-
-Kein eigener Server. Alles läuft in Supabase (Postgres + Auth + RLS). Das Frontend nutzt **nur `backend/api.ts`** – keine Tabellen-/RPC-Namen direkt im Frontend-Code.
+## Repo
 
 ```
+frontend/                # Next.js + shadcn (eigene Regeln: frontend/AGENTS.md)
 backend/
-  api.ts                 # typisierter API-Wrapper (createSawaApi) ← Frontend importiert das
+  api.ts                 # typisierter API-Wrapper (createSawaApi) ← Frontend nutzt NUR das
   supabase/
     migrations/          # Schema-Historie (alle bereits auf dem Projekt angewendet)
     seed.sql             # Demo-Daten inkl. Demo-Logins (wiederholbar)
     database.types.ts    # generierte TS-Typen
 ```
+
+## Backend: Supabase
+
+Kein eigener Server: Postgres + Auth + RLS. Das Frontend spricht nur über `backend/api.ts` – keine Tabellen-/RPC-Namen im Frontend-Code.
 
 ```ts
 import { createClient } from '@supabase/supabase-js'
@@ -34,6 +38,8 @@ const api = createSawaApi(createClient<Database>(
 ))
 ```
 
+Hinweise fürs Frontend: `@supabase/supabase-js` muss im Frontend installiert sein. Der Import aus `../backend` liegt außerhalb des Next-Projekts und braucht evtl. Next-/tsconfig-Setup (oder `api.ts` + Types nach `frontend/lib/` kopieren/symlinken).
+
 ### API (`backend/api.ts`)
 
 | Bereich | Funktionen |
@@ -42,41 +48,71 @@ const api = createSawaApi(createClient<Database>(
 | Katalog | `listProducts(query?)`, `createProduct` |
 | Offers | `createOffer`, `updateOffer`, `closeOffer`, `deleteOffer`, `myOffers` |
 | Demands | `createDemand`, `updateDemand`, `closeDemand`, `deleteDemand`, `myDemands` |
-| Feed | `getFeed(n)` → `FeedItem[]` (`direction`, `score`, `offer`, `demand`, `product`, `partner`) |
+| Feed | `getFeed(n)` → `FeedItem[]`: `direction`, `score`, `factors`, `distance_km`, `offer`, `demand`, `product`, `partner`, `match` |
 | Browse | `browseOffers({ query, productId, expiresAfter, includeOwn, limit })` |
+| Matches | `proposeMatch(offerId, demandId, qty?)`, `acceptMatch`, `rejectMatch`, `cancelMatch`, `completeMatch`, `myMatches(status?)` |
 
-Alle Funktionen werfen bei Fehlern (`try/catch` bzw. React-Query o. Ä.). `facility_id` wird nie mitgeschickt – das setzt die DB automatisch auf den eingeloggten User.
+Alle Funktionen werfen bei Fehlern. `facility_id` wird nie mitgeschickt – die DB setzt sie auf den eingeloggten User.
+
+Mapping zum Frontend-Mock (`frontend/lib/transfer-data.ts`): „Transfer“ ≙ `Match` (`myMatches()`), `direction` incoming/outgoing gibt es im Feed genauso; „Stock alerts“ lassen sich aus `myOffers()` (Ablauf) bzw. `myDemands()` (Mangel) ableiten.
 
 ## Datenmodell
 
 ```
 auth.users 1─1 facilities ─┬─< offers  >─┐
-                           └─< demands >─┴── products
+                           ├─< demands >─┴── products
+                           └── facility_routes (Distanz-Cache)
+offers ─< matches >─ demands
 ```
 
 | Tabelle | Zweck | Spalten |
 |---|---|---|
 | `facilities` | Einrichtung **= Account** (`id` = `auth.users.id`) | `name`, `lat`, `lng`, `contact_mail`, `owner_type` (`public` \| `ngo` \| `private_non_profit`), `organisation_name` |
-| `products` | Medikamenten-Katalog (geteilt) | `name`, `eml_code` (unique), `base_unit`, `attributes` (jsonb) |
+| `products` | Medikamenten-Katalog (geteilt) | `name`, `base_unit`, `attributes` (jsonb), `external_ids` (jsonb: `eml`, `atc`, `rxcui`, `msf`, …), `source` |
 | `offers` | Überschuss | `facility_id`, `product_id`, `batch_no`, `expiry_date`, `quantity`, `status` (`active` \| `closed`) |
-| `demands` | Aktive Suche | `facility_id`, `product_id`, `quantity`, `urgency` (`low` \| `medium` \| `high`), `status` (`active` \| `closed`) |
+| `demands` | Aktive Suche | `facility_id`, `product_id`, `quantity`, `urgency` (`low` \| `medium` \| `high`), `status` |
+| `matches` | Vorgeschlagene/laufende Übergabe | `offer_id`, `demand_id`, `quantity`, `status`, `proposed_by` |
+| `ranking_weights` | Gewicht je Ranking-Faktor | `factor`, `weight` |
+| `facility_routes` | Cache echter Routendistanzen | `from_id`, `to_id`, `distance_km`, `duration_min`, `source` |
 
-- Mengen immer in `products.base_unit`.
-- **Medikamenten-Eigenschaften gehören an `products`**, nicht an Offer/Demand. Noch nicht standardisierte Eigenschaften (Form, Stärke, Kühlkette, …) → `products.attributes`. Wenn ein Standard feststeht (z. B. MSF-Liste), werden daraus echte Spalten.
-- Signup: Facility-Daten gehen als User-Metadata mit, ein DB-Trigger (`handle_new_user`) legt daraus die Facility an.
-- Löschen: `delete_my_account()` löscht den Auth-User, Facility/Offers/Demands cascaden.
+- Mengen immer in `products.base_unit`. Aufgebrauchte Offers/Demands haben `quantity = 0` und `status = closed`.
+- **Medikamenten-Eigenschaften gehören an `products`.** Nicht standardisierte Eigenschaften → `attributes`; Codes aus externen Katalogen → `external_ids` (unique je `eml` / `atc`).
+- Signup: Facility-Daten als User-Metadata, Trigger `handle_new_user` legt die Facility an. Löschen: `delete_my_account()` (cascadet alles).
 
-## Matching & Feed
+## Matching & Ranking
 
-- Match = aktives Offer + aktive Demand, **gleiches Produkt**, verschiedene Einrichtungen, Offer nicht abgelaufen.
-- `get_feed(n)` liefert beide Richtungen: `incoming` (meine Demand ↔ fremdes Offer) und `outgoing` (mein Offer ↔ fremde Demand). `partner` = immer die andere Einrichtung.
-- **Ranking nur in `match_score(offer, demand)`** (0..1): aktuell `0.7 × Abdeckung der Nachfrage + 0.3 × Dringlichkeit`. Distanz, Ablaufdatum etc. später nur dort ergänzen – API und Frontend bleiben gleich.
-- Matches werden live berechnet, es gibt keine Match-Tabelle.
+- Match-Kandidat = aktives Offer + aktive Demand, **gleiches Produkt**, verschiedene Einrichtungen, Offer nicht abgelaufen. Live berechnet in `get_feed(n)`.
+- **Score = Σ weight × factor** (`score_from_factors`), jeder Faktor 0..1, berechnet in `match_factors(offer, demand)`:
+
+| Faktor | Bedeutung | Gewicht |
+|---|---|---|
+| `coverage` | Anteil der Nachfrage, den das Offer deckt | 0.35 |
+| `expiry` | je näher das Ablaufdatum (≤ 180 Tage), desto höher | 0.30 |
+| `distance` | `1 / (1 + km/10)`, ohne Koordinaten 0.5 | 0.20 |
+| `urgency` | high 1 / medium 0.5 / low 0 | 0.15 |
+
+- **Erweiterungspunkte:**
+  - Neuer Faktor → Key in `match_factors()` + Zeile in `ranking_weights`
+  - Tuning → `update ranking_weights …` (keine Migration nötig)
+  - Echte Routen → `facility_routes` befüllen (geplant: Edge Function + OpenRouteService Matrix API, `api.heigit.org`). `facility_distance(a, b)` nimmt automatisch die Route statt Luftlinie (Haversine).
+
+## Match-Ablauf
+
+```
+proposed ──accept──▶ accepted ──complete──▶ completed  (Mengen werden abgezogen)
+   ├─reject─▶ rejected      └─cancel─▶ cancelled
+   └─cancel─▶ cancelled
+```
+
+- **Vorschlagen:** beide Seiten (`propose_match`), Menge default `min(offer, demand)`. Pro Paar nur ein offener Match.
+- **Annehmen/Ablehnen:** nur die Gegenseite. **Abbrechen:** beide, bis `completed`. **Abschließen:** nur der Empfänger (Demand-Besitzer) bestätigt den Erhalt.
+- Alle Übergänge laufen über `transition_match` (eine Regeltabelle im Code → dort erweitern). Direkte Updates auf `matches` sind per RLS gesperrt; sehen können einen Match nur die zwei beteiligten Einrichtungen.
+- Noch nicht drin: Menge beim Annehmen reservieren, Benachrichtigungen (Realtime auf `matches`), Chat/Kontakt.
 
 ## Berechtigungen (RLS)
 
 - Nur **eingeloggte** User sehen Daten (`anon` sieht nichts).
-- Lesen: alles. Schreiben: nur eigene Facility, eigene Offers/Demands. Produkte darf jeder anlegen.
+- Lesen: alles außer fremden Matches. Schreiben: nur eigene Facility/Offers/Demands. Produkte darf jeder anlegen. Matches nur über die RPCs.
 
 ## Demo-Daten
 
@@ -84,12 +120,17 @@ auth.users 1─1 facilities ─┬─< offers  >─┐
 
 | Login | Einrichtung |
 |---|---|
-| `kawangware@demo.sawa.app` | Kawangware Dispensary (hat die meisten Matches – gut für die Demo) |
+| `kawangware@demo.sawa.app` | Kawangware Dispensary (viele Matches – gut für die Demo) |
 | `kibera@demo.sawa.app` | Kibera Community Clinic |
 | `mathare@demo.sawa.app` | Mathare Health Centre |
 | `stmarys@demo.sawa.app` | St. Mary's Mission Hospital |
 
-Dazu 6 Produkte, 7 Offers, 6 Demands. `eml_code`-Werte (`DEMO-…`) sind Platzhalter. `seed.sql` löscht beim erneuten Ausführen alle `@demo.sawa.app`-Accounts samt Daten.
+Dazu 6 Produkte, 7 Offers, 6 Demands. `external_ids.eml`-Werte (`DEMO-…`) sind Platzhalter. Erneutes Ausführen löscht alle `@demo.sawa.app`-Accounts samt Daten.
+
+## Offen / Ideen
+
+- **Produktdaten:** WHO eEML (list.essentialmeds.org, CC BY 3.0 IGO) hat keine offizielle API → einmaliger Import. MSF-Listen nur als PDF. Zu prüfen: Wikidata SPARQL (EML + ATC), NLM RxNav. Geplant: Importer mit Adaptern pro Quelle (`backend/scripts/`).
+- Routen-Sync (s. o.), Impact-Statistiken, Realtime.
 
 ## Schema-Änderungen
 
