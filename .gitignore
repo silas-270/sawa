@@ -1,0 +1,7 @@
+# secrets (e.g. SUPABASE_SERVICE_ROLE_KEY for backend/scripts)
+.env
+.env.*
+!.env.example
+
+# importer dry-run output
+*.preview.json
