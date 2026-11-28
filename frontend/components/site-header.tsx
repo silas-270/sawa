@@ -49,7 +49,7 @@ export function SiteHeader() {
   const onAccount = pathname.startsWith("/account");
 
   const nav = [
-    { href: "/", label: "Browse", badge: 0 },
+    { href: "/browse", label: "Browse", badge: 0 },
     ...(signedIn
       ? [
           { href: "/listings", label: "Listings", badge: actionCount },

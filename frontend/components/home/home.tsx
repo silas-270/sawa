@@ -17,7 +17,10 @@ export function Home() {
         <section className="flex flex-wrap items-center justify-between gap-4 rounded-xl border bg-card p-6">
           <div>
             <h2 className="text-2xl font-semibold tracking-tight">Share surplus medicines before they expire.</h2>
-            <p className="mt-1 text-muted-foreground">Clinics offer what they have too much of – and find what they are missing nearby.</p>
+            <p className="mt-1 text-muted-foreground">
+              Clinics offer what they have too much of – and find what they are missing nearby.{" "}
+              <Link href="/" className="text-emerald-800 underline underline-offset-2">Why Sawa?</Link>
+            </p>
           </div>
           <Link href={SIGN_UP_HREF} className={cn(buttonVariants({ size: "lg" }), "bg-emerald-800 text-white hover:bg-emerald-900")}>
             Register your clinic

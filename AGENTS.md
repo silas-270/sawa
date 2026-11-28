@@ -15,7 +15,8 @@ Hackathon-MVP: Medizinische Einrichtungen bieten **überschüssige Medikamente**
 
 | Route | Inhalt | Login |
 |---|---|---|
-| `/` | Intro (ausgeloggt) · **Available medicines** (Suche, Filter, Sortierung, „Load more“) · Klick → Detail-Overlay mit *Reach out* (Menge + kurze Nachricht) | öffentlich |
+| `/` | **Landing Page** (`components/landing/landing.tsx`): bewusst *eine* handkomponierte Seite ohne wiederverwendbare Sektionen/Karten (Anti-„KI-Look“) · Fakten + Quellen in `facts.ts`, Fotos in `public/landing/` (Unsplash, Credits auf der Seite) · Styles als `<style>`-String in `styles.ts` (CSS-Modules gehen hier nicht: die Turbopack-Regel behandelt jede `.css` als globales CSS) | öffentlich |
+| `/browse` | Intro (ausgeloggt) · **Available medicines** (Suche, Filter, Sortierung, „Load more“) · Klick → Detail-Overlay mit *Reach out* (Menge + kurze Nachricht) | öffentlich |
 | `/listings` | *+ New listing* (Dialog, Produkt-Autovervollständigung aus dem WHO-Katalog) · *My needs* / *My surplus* als Karten (je 5 + „Show more“, Sortierung pro Abschnitt) · *History* (geschlossene Listings, aufklappbar) – Details s. „Listings“ unten | 🔒 |
 | `/account` | Klinikdaten + Standort (Karten-Pin im Modal, `components/location-field.tsx`) · Login ändern · Account löschen | 🔒 |
 | `/sign-up` (+ `/sign-up/map` im iframe, `/sign-up/confirm` für den Mail-Link) | Registrierung; Standort per Karten-Pin im Modal (`LocationField` → iframe `/sign-up/map?lat=&lng=`, OpenStreetMap/Leaflet, optional Google Maps) – keine Koordinaten-Eingabe | – |
