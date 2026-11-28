@@ -290,6 +290,24 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      browse_offers: {
+        Args: {
+          p_expires_after?: string
+          p_limit?: number
+          p_max_km?: number
+          p_offset?: number
+          p_query?: string
+          p_sort?: string
+          p_unit?: string
+        }
+        Returns: {
+          distance_km: number
+          facility: Json
+          offer: Json
+          product: Json
+          total_count: number
+        }[]
+      }
       delete_my_account: { Args: never; Returns: undefined }
       facility_distance: { Args: { a: string; b: string }; Returns: number }
       get_feed: {
@@ -310,6 +328,7 @@ export type Database = {
         Args: { lat1: number; lat2: number; lng1: number; lng2: number }
         Returns: number
       }
+      import_products: { Args: { items: Json }; Returns: number }
       match_factors: {
         Args: {
           d: Database["public"]["Tables"]["demands"]["Row"]
@@ -326,6 +345,25 @@ export type Database = {
       }
       propose_match: {
         Args: { p_demand_id: string; p_offer_id: string; p_quantity?: number }
+        Returns: {
+          created_at: string
+          demand_id: string
+          id: string
+          offer_id: string
+          proposed_by: string
+          quantity: number
+          status: Database["public"]["Enums"]["match_status"]
+          updated_at: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "matches"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      request_offer: {
+        Args: { p_offer_id: string; p_quantity?: number }
         Returns: {
           created_at: string
           demand_id: string

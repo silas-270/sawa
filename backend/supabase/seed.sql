@@ -1,4 +1,4 @@
--- Sawa – demo seed data (fictional facilities, REAL products from the WHO eEML import)
+-- Sawa – demo seed data (fictional facilities in Luanda, REAL products from the WHO eEML import)
 -- Prerequisite: run the product importer first:
 --   node --env-file=.env backend/scripts/import-products.ts eeml --apply
 -- Re-runnable. Creates demo LOGINS (password for all: sawa-demo-1234).
@@ -18,10 +18,10 @@ delete from public.products where external_ids->>'eml' like 'DEMO-%'; -- old pla
 
 -- ─── Demo accounts (= facilities) ───────────────────────────────────────
 with accounts(email, meta) as (values
-  ('kibera@demo.sawa.app',     '{"name":"Kibera Community Clinic","lat":-1.3133,"lng":36.7876,"owner_type":"ngo","organisation_name":"Health Without Borders"}'),
-  ('mathare@demo.sawa.app',    '{"name":"Mathare Health Centre","lat":-1.2610,"lng":36.8580,"owner_type":"public","organisation_name":"Nairobi County Health"}'),
-  ('stmarys@demo.sawa.app',    '{"name":"St. Mary''s Mission Hospital","lat":-1.2195,"lng":36.8869,"owner_type":"private_non_profit","organisation_name":"St. Mary''s Mission"}'),
-  ('kawangware@demo.sawa.app', '{"name":"Kawangware Dispensary","lat":-1.2840,"lng":36.7480,"owner_type":"public","organisation_name":"Nairobi County Health"}')
+  ('cazenga@demo.sawa.app',  '{"name":"Cazenga Community Clinic","lat":-8.8180,"lng":13.2870,"owner_type":"ngo","organisation_name":"Saúde Sem Fronteiras"}'),
+  ('viana@demo.sawa.app',    '{"name":"Viana Health Centre","lat":-8.9035,"lng":13.3740,"owner_type":"public","organisation_name":"Luanda Provincial Health"}'),
+  ('saolucas@demo.sawa.app', '{"name":"São Lucas Mission Hospital","lat":-8.7930,"lng":13.2240,"owner_type":"private_non_profit","organisation_name":"São Lucas Mission"}'),
+  ('talatona@demo.sawa.app', '{"name":"Talatona Health Post","lat":-8.9170,"lng":13.1830,"owner_type":"public","organisation_name":"Luanda Provincial Health"}')
 ), new_users as (
   insert into auth.users (
     instance_id, id, aud, role, email, encrypted_password, email_confirmed_at,
@@ -56,13 +56,13 @@ with demo_products(alias, eml) as (values
 insert into public.offers (facility_id, product_id, batch_no, expiry_date, quantity)
 select f.id, p.id, v.batch_no, v.expiry_date::date, v.quantity
 from (values
-  ('stmarys@demo.sawa.app',    'amox', 'AMX-2311', '2027-02-15', 1200),
-  ('stmarys@demo.sawa.app',    'para', 'PCM-8812', '2027-08-01', 5000),
-  ('kibera@demo.sawa.app',     'zinc', 'ZNC-0042', '2027-01-10', 800),
-  ('mathare@demo.sawa.app',    'al',   'ALU-5531', '2026-12-31', 960),
-  ('mathare@demo.sawa.app',    'metf', 'MET-1209', '2027-05-20', 3000),
-  ('kibera@demo.sawa.app',     'ins',  'INS-7710', '2027-03-01', 200),
-  ('kawangware@demo.sawa.app', 'para', 'PCM-0099', '2027-04-30', 600)
+  ('saolucas@demo.sawa.app',    'amox', 'AMX-2311', '2027-02-15', 1200),
+  ('saolucas@demo.sawa.app',    'para', 'PCM-8812', '2027-08-01', 5000),
+  ('cazenga@demo.sawa.app',     'zinc', 'ZNC-0042', '2027-01-10', 800),
+  ('viana@demo.sawa.app',    'al',   'ALU-5531', '2026-12-31', 960),
+  ('viana@demo.sawa.app',    'metf', 'MET-1209', '2027-05-20', 3000),
+  ('cazenga@demo.sawa.app',     'ins',  'INS-7710', '2027-03-01', 200),
+  ('talatona@demo.sawa.app', 'para', 'PCM-0099', '2027-04-30', 600)
 ) as v(email, alias, batch_no, expiry_date, quantity)
 join auth.users u on u.email = v.email
 join public.facilities f on f.id = u.id
@@ -81,12 +81,12 @@ with demo_products(alias, eml) as (values
 insert into public.demands (facility_id, product_id, quantity, urgency)
 select f.id, p.id, v.quantity, v.urgency::public.urgency
 from (values
-  ('kawangware@demo.sawa.app', 'amox', 500,  'high'),
-  ('kawangware@demo.sawa.app', 'zinc', 300,  'high'),
-  ('kibera@demo.sawa.app',     'al',   480,  'medium'),
-  ('mathare@demo.sawa.app',    'para', 2000, 'low'),
-  ('stmarys@demo.sawa.app',    'ins',  50,   'high'),
-  ('kibera@demo.sawa.app',     'amox', 2000, 'medium')
+  ('talatona@demo.sawa.app', 'amox', 500,  'high'),
+  ('talatona@demo.sawa.app', 'zinc', 300,  'high'),
+  ('cazenga@demo.sawa.app',     'al',   480,  'medium'),
+  ('viana@demo.sawa.app',    'para', 2000, 'low'),
+  ('saolucas@demo.sawa.app',    'ins',  50,   'high'),
+  ('cazenga@demo.sawa.app',     'amox', 2000, 'medium')
 ) as v(email, alias, quantity, urgency)
 join auth.users u on u.email = v.email
 join public.facilities f on f.id = u.id

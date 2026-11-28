@@ -11,12 +11,32 @@ Hackathon-MVP: Medizinische Einrichtungen bieten **überschüssige Medikamente**
 5. **Browse**: Angebote durchsuchen
 6. **Match annehmen**: vorschlagen → annehmen/ablehnen → Übergabe bestätigen
 
+## App-Struktur (Frontend, UI auf Englisch)
+
+| Route | Inhalt | Login |
+|---|---|---|
+| `/` | Intro (ausgeloggt) · **For you** (eingeloggt: *Needs your action* → *Matches for your listings* → *In progress*) · **Available medicines** (Suche, Filter, Sortierung, „Load more“) · Klick → Detail-Overlay mit *Request* | öffentlich |
+| `/listings` | Formular *I have surplus / I need* (Produkt-Autovervollständigung aus dem WHO-Katalog) · *My surplus* · *My needs* · *Closed* | 🔒 |
+| `/account` | Klinikdaten + Standort · Login ändern · Account löschen | 🔒 |
+| `/login`, `/register` | **Auth-Flow (baut ein anderes Teammitglied)** – Header & Seiten verlinken nur dorthin | – |
+
+Header: „Sawa“ + Pill-Nav (*Medicines* mit Badge = Anzahl „Needs your action“, *My listings*) + rechts *Log in* bzw. Klinikname-Menü (*Account*, *Log out*). Footer: WHO-eEML-Quellenangabe (Pflicht).
+
 ## Repo
 
 ```
-frontend/                # Next.js + shadcn (eigene Regeln: frontend/AGENTS.md)
+frontend/                # Next.js 16 + shadcn (base-ui) – eigene Regeln: frontend/AGENTS.md
+  app/                   # page.tsx (/), listings/, account/ – dünne Server-Pages
+  components/
+    site-header.tsx, site-footer.tsx, require-login.tsx, offer-detail-dialog.tsx, product-combobox.tsx
+    home/                # home.tsx, for-you.tsx, offer-browser.tsx
+    listings/            # listings-page.tsx, new-listing-form.tsx, listing-list.tsx
+    account/             # account-page.tsx
   lib/sawa/
-    api.ts               # typisierter API-Wrapper (createSawaApi) ← Frontend nutzt NUR das
+    client.ts            # DER Supabase-Client + `api` (auch für Login/Signup verwenden!)
+    hooks.ts             # useSession, useLoader, useDebounced, notifyDataChanged/useDataVersion
+    format.ts            # Mengen, Ablaufdatum, km, Labels, Match-Begründungen
+    api.ts               # typisierter API-Wrapper (createSawaApi) ← Komponenten nutzen NUR das
     database.types.ts    # generierte TS-Typen (beim Schema-Update hierhin neu generieren)
 backend/
   supabase/
@@ -29,34 +49,31 @@ backend/
 Kein eigener Server: Postgres + Auth + RLS. Das Frontend spricht nur über `@/lib/sawa/api` – keine Tabellen-/RPC-Namen in Komponenten.
 
 ```ts
-// Browser (Client Components)
-import { createBrowserClient } from '@supabase/ssr'
-import type { Database } from '@/lib/sawa/database.types'
-import { createSawaApi } from '@/lib/sawa/api'
+// In Client Components:
+import { api } from '@/lib/sawa/client'      // fertiger Browser-Client (createBrowserClient, publishable key)
+import { useSession, useLoader } from '@/lib/sawa/hooks'
 
-const api = createSawaApi(createBrowserClient<Database>(
-  'https://cbmnsqqrstbrhwibintl.supabase.co',
-  'sb_publishable_HQ8IBGrc9AW0QKCdIpBPYw_CvXZ9DrZ',   // publishable key, darf ins Frontend
-))
+const { signedIn, facility } = useSession()   // re-rendert bei Login/Logout
+const feed = useLoader(() => api.getFeed(10), [])
 ```
 
-`createSawaApi` nimmt jeden Supabase-Client: in Server Components / Route Handlers einen `createServerClient` aus `@supabase/ssr` (Cookie-basierte Session) übergeben. `@supabase/supabase-js` und `@supabase/ssr` sind im Frontend installiert.
+Daten werden **client-seitig** geladen (Pages sind dünne Server-Components, die eine Client-Komponente rendern) – vermeidet `cacheComponents`/Suspense-Fallstricke mit userspezifischen Daten. `createSawaApi` nimmt auch einen `createServerClient` aus `@supabase/ssr`, falls später Server-Rendering nötig ist. Nach Änderungen an Matches/Listings `notifyDataChanged()` aufrufen (aktualisiert das Header-Badge).
 
 ### API (`frontend/lib/sawa/api.ts`)
 
 | Bereich | Funktionen |
 |---|---|
+| Session | `getSession()`, `onAuthChange(cb)` → unsubscribe |
 | Account | `signUp(email, pw, facility)`, `signIn`, `signOut`, `getMyFacility`, `updateMyFacility`, `updateCredentials`, `deleteAccount` |
-| Katalog | `listProducts(query?)`, `createProduct` |
+| Katalog | `listProducts(query?, limit=20)`, `createProduct` |
 | Offers | `createOffer`, `updateOffer`, `closeOffer`, `deleteOffer`, `myOffers` |
 | Demands | `createDemand`, `updateDemand`, `closeDemand`, `deleteDemand`, `myDemands` |
 | Feed | `getFeed(n)` → `FeedItem[]`: `direction`, `score`, `factors`, `distance_km`, `offer`, `demand`, `product`, `partner`, `match` |
-| Browse | `browseOffers({ query, productId, expiresAfter, includeOwn, limit })` |
-| Matches | `proposeMatch(offerId, demandId, qty?)`, `acceptMatch`, `rejectMatch`, `cancelMatch`, `completeMatch`, `myMatches(status?)` |
+| Browse (**öffentlich**) | `browseOffers({ query, unit, expiresAfter, maxKm, sort, limit, offset })` → `{ items, total }` (RPC `browse_offers`: nur öffentliche Felder, ohne Kontakt-Mail/Koordinaten; eingeloggt ohne eigene Angebote + mit `distance_km`) |
+| Matches | `requestOffer(offerId, qty?)` (legt Demand bei Bedarf selbst an), `proposeMatch(offerId, demandId, qty?)`, `acceptMatch`, `rejectMatch`, `cancelMatch`, `completeMatch`, `myMatches(status?)` |
+| „For you“ | `getInbox()` → `{ actionNeeded, waiting }`, `getSuggestions(n)` (Feed ohne offene Matches), `myListings()` (Offers/Demands + `matchCount`, `openMatches`) |
 
 Alle Funktionen werfen bei Fehlern. `facility_id` wird nie mitgeschickt – die DB setzt sie auf den eingeloggten User.
-
-Mapping zum Frontend-Mock (`frontend/lib/transfer-data.ts`): „Transfer“ ≙ `Match` (`myMatches()`), `direction` incoming/outgoing gibt es im Feed genauso; „Stock alerts“ lassen sich aus `myOffers()` (Ablauf) bzw. `myDemands()` (Mangel) ableiten.
 
 ## Datenmodell
 
@@ -113,21 +130,23 @@ proposed ──accept──▶ accepted ──complete──▶ completed  (Meng
 
 ## Berechtigungen (RLS)
 
-- Nur **eingeloggte** User sehen Daten (`anon` sieht nichts).
-- Lesen: alles außer fremden Matches. Schreiben: nur eigene Facility/Offers/Demands. Produkte darf jeder anlegen. Matches nur über die RPCs.
+- Tabellen: nur **eingeloggte** User (`anon` sieht nichts direkt). Ausnahme: RPC `browse_offers` liefert ausgeloggt die öffentliche Angebotsliste (nur öffentliche Felder).
+- Lesen (eingeloggt): alles außer fremden Matches. Schreiben: nur eigene Facility/Offers/Demands. Produkte darf jeder anlegen. Matches nur über die RPCs.
 
 ## Demo-Daten
 
-`seed.sql` legt 4 fiktive Einrichtungen in Nairobi als **Demo-Logins** an (Passwort überall `sawa-demo-1234`):
+`seed.sql` legt 4 fiktive Einrichtungen in **Luanda** als **Demo-Logins** an (Passwort überall `sawa-demo-1234`):
 
 | Login | Einrichtung |
 |---|---|
-| `kawangware@demo.sawa.app` | Kawangware Dispensary (viele Matches – gut für die Demo) |
-| `kibera@demo.sawa.app` | Kibera Community Clinic |
-| `mathare@demo.sawa.app` | Mathare Health Centre |
-| `stmarys@demo.sawa.app` | St. Mary's Mission Hospital |
+| `talatona@demo.sawa.app` | Talatona Health Post (viele Matches – gut für die Demo) |
+| `saolucas@demo.sawa.app` | São Lucas Mission Hospital (Spender Amoxicillin/Paracetamol) |
+| `cazenga@demo.sawa.app` | Cazenga Community Clinic |
+| `viana@demo.sawa.app` | Viana Health Centre |
 
-Dazu 6 Produkte, 7 Offers, 6 Demands. `external_ids.eml`-Werte (`DEMO-…`) sind Platzhalter. Erneutes Ausführen löscht alle `@demo.sawa.app`-Accounts samt Daten.
+7 Offers, 6 Demands mit **echten Produkten** aus dem WHO-eEML-Import (Voraussetzung: Importer lief). Erneutes Ausführen löscht alle `@demo.sawa.app`-Accounts samt Daten – gut zum Zurücksetzen nach einer Demo.
+
+**Demo-Story:** als Talatona einloggen → „Matches for your listings“ → Amoxicillin *Request* → als São Lucas *Accept* (Badge im Header) → als Talatona *Confirm receipt* → Gesuch ist erledigt.
 
 ## Offen / Ideen
 

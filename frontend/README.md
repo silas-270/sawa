@@ -20,9 +20,6 @@ You can start editing the page by modifying `app/page.tsx`. The page auto-update
 
 This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
 
-## Google Maps
-
-The Map tab centers on the clinic from the mock session. To use the [Google Maps Embed API](https://developers.google.com/maps/documentation/embed/get-api-key), enable it in Google Cloud and set `NEXT_PUBLIC_GOOGLE_MAPS_EMBED_API_KEY` in `frontend/.env.local` before starting the dev server or building. Restrict the browser-visible key to the Maps Embed API and your site's origins. Without a key, the tab uses a standard Google Maps embed.
 
 ## Learn More
 

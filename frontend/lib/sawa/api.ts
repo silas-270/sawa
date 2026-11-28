@@ -70,12 +70,41 @@ export type MatchWithDetails = Match & {
   product: Product
 }
 
+export type BrowseSort = 'expiry' | 'distance' | 'quantity'
+
 export type BrowseOptions = {
   query?: string // matches product name (case-insensitive, substring)
-  productId?: string
+  unit?: string // products.base_unit, e.g. 'tablet', 'ml', 'vial'
   expiresAfter?: string // ISO date 'YYYY-MM-DD'
-  includeOwn?: boolean // default false
-  limit?: number // default 50
+  maxKm?: number // only works when logged in
+  sort?: BrowseSort // default 'expiry'
+  limit?: number // default 20, max 100
+  offset?: number
+}
+
+/** Public facility fields (what logged-out visitors may see). */
+export type PublicFacility = Pick<Facility, 'id' | 'name' | 'owner_type' | 'organisation_name'>
+
+/** One row of the public offer list. */
+export type BrowseItem = {
+  offer: Pick<Offer, 'id' | 'quantity' | 'expiry_date' | 'batch_no' | 'created_at'>
+  product: Pick<Product, 'id' | 'name' | 'base_unit' | 'attributes'>
+  facility: PublicFacility
+  distance_km: number | null // null when logged out or coordinates missing
+}
+
+/** Open matches split by "do I have to do something?". */
+export type Inbox = {
+  /** Someone requested/offered → accept or decline; or accepted and I'm the recipient → confirm receipt. */
+  actionNeeded: (MatchWithDetails & { action: 'respond' | 'confirm_receipt'; role: 'donor' | 'recipient' })[]
+  /** Waiting for the other side. */
+  waiting: (MatchWithDetails & { role: 'donor' | 'recipient' })[]
+}
+
+export type ListingStats = { matchCount: number; openMatches: number }
+export type MyListings = {
+  offers: (OfferWithDetails & ListingStats)[]
+  demands: (DemandWithProduct & ListingStats)[]
 }
 
 // ─── Helpers ────────────────────────────────────────────────────────────
@@ -89,12 +118,24 @@ const OFFER_DETAILS = '*, product:products!inner(*), facility:facilities!inner(*
 // ─── API ────────────────────────────────────────────────────────────────
 export function createSawaApi(supabase: SupabaseClient<Database>) {
   async function myId(): Promise<string> {
-    const { data, error } = await supabase.auth.getUser()
-    if (error || !data.user) throw error ?? new Error('Not signed in')
-    return data.user.id
+    const { data, error } = await supabase.auth.getSession()
+    if (error || !data.session) throw error ?? new Error('Not signed in')
+    return data.session.user.id
   }
 
-  return {
+  const api = {
+    // ── Session (for header / guards; the login UI lives elsewhere) ───
+    async getSession() {
+      const { data } = await supabase.auth.getSession()
+      return data.session
+    },
+
+    /** Subscribe to login/logout. Returns an unsubscribe function. */
+    onAuthChange(cb: (signedIn: boolean) => void): () => void {
+      const { data } = supabase.auth.onAuthStateChange((_event, session) => cb(!!session))
+      return () => data.subscription.unsubscribe()
+    },
+
     // ── Account (1 account = 1 facility) ──────────────────────────────
     async signUp(email: string, password: string, facility: FacilitySignup) {
       const { data, error } = await supabase.auth.signUp({ email, password, options: { data: facility } })
@@ -137,8 +178,9 @@ export function createSawaApi(supabase: SupabaseClient<Database>) {
     },
 
     // ── Products (shared catalogue) ───────────────────────────────────
-    async listProducts(query?: string): Promise<Product[]> {
-      let q = supabase.from('products').select('*').order('name')
+    /** Catalogue search (logged in). Default limit 20 – it is a picker, not a dump. */
+    async listProducts(query?: string, limit = 20): Promise<Product[]> {
+      let q = supabase.from('products').select('*').order('name').limit(limit)
       if (query) q = q.ilike('name', `%${query}%`)
       return unwrap(await q)
     },
@@ -232,24 +274,65 @@ export function createSawaApi(supabase: SupabaseClient<Database>) {
       return rows.map(({ offer: { product, ...offer }, ...rest }) => ({ ...rest, offer, product }))
     },
 
-    // ── Browse: search active offers ──────────────────────────────────
-    async browseOffers(opts: BrowseOptions = {}): Promise<OfferWithDetails[]> {
-      let q = supabase
-        .from('offers')
-        .select(OFFER_DETAILS)
-        .eq('status', 'active')
-        .order('expiry_date', { ascending: true, nullsFirst: false })
-        .limit(opts.limit ?? 50)
-      if (opts.query) q = q.ilike('product.name', `%${opts.query}%`)
-      if (opts.productId) q = q.eq('product_id', opts.productId)
-      if (opts.expiresAfter) q = q.gte('expiry_date', opts.expiresAfter)
-      if (!opts.includeOwn) {
-        const { data } = await supabase.auth.getUser()
-        if (data.user) q = q.neq('facility_id', data.user.id)
+    /** Request an offer straight from the list – creates/reuses my demand and proposes the match. */
+    async requestOffer(offerId: string, quantity?: number): Promise<Match> {
+      return unwrap(await supabase.rpc('request_offer', { p_offer_id: offerId, p_quantity: quantity }))
+    },
+
+    /** Open matches, split into "needs my action" and "waiting for the other side". */
+    async getInbox(): Promise<Inbox> {
+      const [me, open] = await Promise.all([myId(), api.myMatches(['proposed', 'accepted'])])
+      const inbox: Inbox = { actionNeeded: [], waiting: [] }
+      for (const m of open) {
+        const role = m.demand.facility_id === me ? 'recipient' : 'donor'
+        if (m.status === 'proposed' && m.proposed_by !== me) inbox.actionNeeded.push({ ...m, role, action: 'respond' })
+        else if (m.status === 'accepted' && role === 'recipient') inbox.actionNeeded.push({ ...m, role, action: 'confirm_receipt' })
+        else inbox.waiting.push({ ...m, role })
       }
-      return unwrap(await q) as unknown as OfferWithDetails[]
+      return inbox
+    },
+
+    /** Feed items without an open match yet (those show up in the inbox instead). */
+    async getSuggestions(n = 20): Promise<FeedItem[]> {
+      return (await api.getFeed(100)).filter((f) => !f.match).slice(0, n)
+    },
+
+    /** My active offers & demands with match statistics. */
+    async myListings(): Promise<MyListings> {
+      const [offers, demands, feed, open] = await Promise.all([
+        api.myOffers(), api.myDemands(), api.getFeed(100), api.myMatches(['proposed', 'accepted']),
+      ])
+      const count = (ids: string[]) => ids.reduce<Record<string, number>>((a, id) => ((a[id] = (a[id] ?? 0) + 1), a), {})
+      const feedOffers = count(feed.map((f) => f.offer.id))
+      const feedDemands = count(feed.map((f) => f.demand.id))
+      const openOffers = count(open.map((m) => m.offer_id))
+      const openDemands = count(open.map((m) => m.demand_id))
+      return {
+        offers: offers.map((o) => ({ ...o, matchCount: feedOffers[o.id] ?? 0, openMatches: openOffers[o.id] ?? 0 })),
+        demands: demands.map((d) => ({ ...d, matchCount: feedDemands[d.id] ?? 0, openMatches: openDemands[d.id] ?? 0 })),
+      }
+    },
+
+    // ── Browse: public list of available offers (works logged out) ────
+    async browseOffers(opts: BrowseOptions = {}): Promise<{ items: BrowseItem[]; total: number }> {
+      const rows = unwrap(
+        await supabase.rpc('browse_offers', {
+          p_query: opts.query || undefined,
+          p_unit: opts.unit || undefined,
+          p_expires_after: opts.expiresAfter || undefined,
+          p_max_km: opts.maxKm,
+          p_sort: opts.sort ?? 'expiry',
+          p_limit: opts.limit ?? 20,
+          p_offset: opts.offset ?? 0,
+        }),
+      )
+      return {
+        items: rows.map((r) => ({ offer: r.offer, product: r.product, facility: r.facility, distance_km: r.distance_km }) as unknown as BrowseItem),
+        total: rows[0]?.total_count ?? 0,
+      }
     },
   }
+  return api
 }
 
 export type SawaApi = ReturnType<typeof createSawaApi>
