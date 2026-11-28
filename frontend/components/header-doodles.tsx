@@ -4,19 +4,19 @@ import { useId } from "react";
 
 /**
  * Decorative line drawings in the header's empty space, one theme per page:
- * Browse → magnifying glasses, compasses, and brochures, Listings → speech bubbles, Inventory → pills & medicine.
+ * Browse → magnifying glasses, compasses, and brochures, Listings → speech bubbles, Stock cards → pills & medicine.
  *
  * One colour (--stone, faded), stroke only, behind the whole header incl. the nav pills. A tile of a few
  * large motifs is sized in CSS pixels and repeated horizontally, so it fills any width without
  * stretching (responsive); the header clips what sticks out. Purely decorative → aria-hidden.
  */
 
-type Theme = "browse" | "listings" | "inventory";
+type Theme = "browse" | "listings" | "stockCards";
 
 const THEMES: Record<string, Theme> = {
   "/browse": "browse",
   "/listings": "listings",
-  "/inventory": "inventory",
+  "/stock-cards": "stockCards",
 };
 
 /** Placement of a symbol inside a tile: position, size, optional rotation (deg) and mirroring. */
@@ -45,7 +45,7 @@ const TILES: Record<Theme, { width: number; items: Place[] }> = {
       { id: "bubble-dots", x: 420, y: 4, w: 50, h: 46, flip: true },
     ],
   },
-  inventory: {
+  stockCards: {
     width: 560,
     items: [
       { id: "capsule", x: 14, y: 38, w: 66, h: 29, r: -30 },
@@ -93,7 +93,7 @@ function Symbols({ prefix }: { prefix: string }) {
         <path d="m2 2.5 11 8 11-8" />
       </symbol>
 
-      {/* — Inventory — */}
+      {/* — Stock cards — */}
       <symbol id={id("capsule")} viewBox="0 0 36 16">
         <rect x="1" y="1" width="34" height="14" rx="7" />
         <path d="M18 1v14" />

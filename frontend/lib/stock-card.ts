@@ -32,3 +32,8 @@ export const stockCardImageTypes = ["image/jpeg", "image/png", "image/webp"] as 
 export const stockCardPdfType = "application/pdf";
 export const stockCardFileTypes = [...stockCardImageTypes, stockCardPdfType] as const;
 export const maxStockCardBytes = 10 * 1024 * 1024;
+
+/** Private Storage bucket for the scanned pages: `<facility_id>/<scan_id>/<page>.<ext>`. */
+export const stockCardBucket = "stock-cards";
+export const storedPageSchema = z.object({ path: z.string(), type: z.string() });
+export type StoredPage = z.infer<typeof storedPageSchema>;

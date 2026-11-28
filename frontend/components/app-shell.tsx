@@ -40,7 +40,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   return (
     <>
       <SiteHeader />
-      <main className={cn("mx-auto w-full flex-1 px-4 py-6 sm:px-8 sm:py-10", pathname === "/inventory" ? "max-w-7xl" : "max-w-5xl")}>{children}</main>
+      <main className={cn("mx-auto w-full flex-1 px-4 py-6 sm:px-8 sm:py-10", pathname === "/stock-cards" ? "max-w-7xl" : "max-w-5xl")}>{children}</main>
       <SiteFooter />
       <MobileTabBar />
     </>

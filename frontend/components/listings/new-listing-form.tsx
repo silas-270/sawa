@@ -16,11 +16,17 @@ export type Mode = "offer" | "demand";
 const toggle =
   "flex flex-1 items-center justify-center gap-2 rounded-xl border-2 bg-card px-3 py-2.5 text-sm font-medium transition-colors hover:bg-(--paper-deep) aria-pressed:border-(--brand) aria-pressed:bg-(--brand-tint) aria-pressed:text-(--brand-ink) focus-visible:ring-2 focus-visible:ring-ring outline-none";
 
-export function NewListingForm({ onCreated, initialMode = "offer" }: { onCreated: () => void; initialMode?: Mode }) {
+export function NewListingForm({ onCreated, initialMode = "offer", initialQuantity = "", initialExpiry = "", initialProduct = null }: {
+  onCreated: () => void;
+  initialMode?: Mode;
+  initialQuantity?: string;
+  initialExpiry?: string;
+  initialProduct?: Product | null;
+}) {
   const [mode, setMode] = useState<Mode>(initialMode);
-  const [product, setProduct] = useState<Product | null>(null);
-  const [quantity, setQuantity] = useState("");
-  const [expiry, setExpiry] = useState("");
+  const [product, setProduct] = useState<Product | null>(initialProduct);
+  const [quantity, setQuantity] = useState(initialQuantity);
+  const [expiry, setExpiry] = useState(initialExpiry);
   const [batch, setBatch] = useState("");
   const [urgency, setUrgency] = useState<Urgency>("medium");
   const [busy, setBusy] = useState(false);
@@ -61,10 +67,10 @@ export function NewListingForm({ onCreated, initialMode = "offer" }: { onCreated
 
       <div className="flex gap-2" role="group" aria-label="Listing type">
         <button type="button" className={toggle} aria-pressed={mode === "offer"} onClick={() => { setMode("offer"); setResult(null); }}>
-          <SurplusIcon className="size-4" /> I have surplus
+          <SurplusIcon className="size-4" /> Offer
         </button>
         <button type="button" className={toggle} aria-pressed={mode === "demand"} onClick={() => { setMode("demand"); setResult(null); }}>
-          <NeedIcon className="size-4" /> I need
+          <NeedIcon className="size-4" /> Request
         </button>
       </div>
 
@@ -108,7 +114,7 @@ export function NewListingForm({ onCreated, initialMode = "offer" }: { onCreated
 
         {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
         <Button type="submit" disabled={busy} className={cn(primary, sheetAction)}>
-          {busy ? <><Spinner /> Saving…</> : mode === "offer" ? "Post offer" : "Post request"}
+          {busy ? <><Spinner /> Saving…</> : mode === "offer" ? "Submit offer" : "Submit request"}
         </Button>
       </form>
 

@@ -108,8 +108,8 @@ function ListingList({ data, reload, onCreate }: { data: ReturnType<typeof useLo
           <p className="text-sm text-muted-foreground">We match it with other clinics right away and show them here.</p>
         </div>
         <div className="grid gap-3 sm:grid-cols-2">
-          <StartTile kind="need" title="I need a medicine" text="Tell nearby clinics what you are running out of." onClick={() => onCreate("demand")} />
-          <StartTile kind="surplus" title="I have surplus" text="Share stock you won't use before it expires." onClick={() => onCreate("offer")} />
+          <StartTile kind="need" title="Submit a request" text="Tell nearby clinics what you are running out of." onClick={() => onCreate("demand")} />
+          <StartTile kind="surplus" title="Submit an offer" text="Share stock you won't use before it expires." onClick={() => onCreate("offer")} />
         </div>
       </div>
     );

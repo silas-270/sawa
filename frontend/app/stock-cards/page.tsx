@@ -1,13 +1,13 @@
 import type { Metadata } from "next";
-import { InventoryPage } from "@/components/inventory-page";
+import { StockCardsPage } from "@/components/stock-cards-page";
 import { RequireLogin } from "@/components/require-login";
 
-export const metadata: Metadata = { title: "Inventory · Sawa" };
+export const metadata: Metadata = { title: "Stock cards · Sawa" };
 
 export default function Page() {
   return (
     <RequireLogin what="scan your stock cards">
-      <InventoryPage />
+      <StockCardsPage />
     </RequireLogin>
   );
 }

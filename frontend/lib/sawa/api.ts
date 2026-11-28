@@ -162,6 +162,7 @@ const OFFER_DETAILS = '*, product:products!inner(*), facility:facilities!inner(*
 
 // ─── API ────────────────────────────────────────────────────────────────
 const PHOTO_BUCKET = 'clinic-photos'
+const STOCK_CARD_BUCKET = 'stock-cards' // = stockCardBucket in lib/stock-card.ts
 
 export function createSawaApi(supabase: SupabaseClient<Database>) {
   async function myId(): Promise<string> {
@@ -316,6 +317,18 @@ export function createSawaApi(supabase: SupabaseClient<Database>) {
 
     /** Deletes the account incl. facility, offers and demands. */
     async deleteAccount() {
+      // Storage files don't cascade with the account: remove them first (best effort).
+      const id = await myId()
+      await Promise.all([
+        supabase.from('stock_card_scans').select('pages').then(async ({ data }) => {
+          const paths = (data ?? []).flatMap((scan) =>
+            Array.isArray(scan.pages) ? scan.pages.flatMap((page) => (page && typeof page === 'object' && 'path' in page && typeof page.path === 'string' ? [page.path] : [])) : [])
+          if (paths.length) await supabase.storage.from(STOCK_CARD_BUCKET).remove(paths)
+        }),
+        supabase.storage.from(PHOTO_BUCKET).list(id).then(async ({ data }) => {
+          if (data?.length) await supabase.storage.from(PHOTO_BUCKET).remove(data.map((o) => `${id}/${o.name}`))
+        }),
+      ]).catch(() => {})
       unwrap(await supabase.rpc('delete_my_account'))
       await supabase.auth.signOut({ scope: 'local' })
     },

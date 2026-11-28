@@ -2,12 +2,19 @@
 
 import Image from "next/image";
 import { useEffect, useId, useRef, useState, type ChangeEvent } from "react";
-import { CameraIcon, CaretDownIcon, ClockIcon, LightbulbFilamentIcon, PillIcon, ShieldWarningIcon, UploadSimpleIcon } from "@phosphor-icons/react";
+import { CameraIcon, CaretDownIcon, ClockIcon, HourglassMediumIcon, LightbulbFilamentIcon, PillIcon, UploadSimpleIcon, WarningIcon } from "@phosphor-icons/react";
 import { StockCardCamera } from "@/components/stock-card-camera";
 import { StockCardPdfThumbnail } from "@/components/stock-card-pdf-thumbnail";
 import { Button } from "@/components/ui/button";
+import { Spinner } from "@/components/states";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
-import { primary } from "@/components/listing-ui";
+import { primary, SurplusIcon } from "@/components/listing-ui";
+import { NewListingForm, type Mode } from "@/components/listings/new-listing-form";
+import { ProductCombobox } from "@/components/product-combobox";
+import type { Product } from "@/lib/sawa/api";
+import { forecastStockCard, stockStatus, type StockLevel } from "@/lib/stock-card-forecast";
+import { formatDate } from "@/lib/sawa/format";
+import { cn } from "@/lib/utils";
 import { maxStockCardBytes, stockCardFileTypes, stockCardPdfType, stockCardSchema, type StockCardTranscription } from "@/lib/stock-card";
 import { editStockCardQuantity, type BalancedStockCard, type StockAdjustment } from "@/lib/stock-card-balance";
 import { z } from "zod";
@@ -82,9 +89,38 @@ function ExpiryCell({ label, dates, onChange }: {
   );
 }
 
+const stockLevelStyle: Record<StockLevel, { pill: string; dot: string; text: string }> = {
+  ok: { pill: "bg-(--brand-tint) text-(--brand-ink)", dot: "bg-(--brand)", text: "text-(--brand-ink)" },
+  low: { pill: "bg-(--ochre-tint) text-(--ochre-ink)", dot: "bg-(--ochre)", text: "text-(--ochre-ink)" },
+  out: { pill: "bg-(--brick-tint) text-(--brick)", dot: "bg-(--brick)", text: "text-(--brick)" },
+};
+
+function StockPill({ status }: { status: NonNullable<ReturnType<typeof stockStatus>> }) {
+  return (
+    <p
+      className={cn("flex flex-wrap items-center gap-x-2 gap-y-0.5 rounded-full px-3 py-1.5 text-sm", stockLevelStyle[status.level].pill)}
+      title={status.expired > 0 ? "Assumes the earliest-expiring stock was given out first." : undefined}
+    >
+      <span aria-hidden="true" className={cn("size-2.5 shrink-0 rounded-full", stockLevelStyle[status.level].dot)} />
+      <strong className="font-semibold tabular-nums">{status.headline}</strong>
+      {status.details.map((detail) => (
+        <span key={detail} className="tabular-nums opacity-80">· {detail}</span>
+      ))}
+    </p>
+  );
+}
+
 type EditTranscription = (update: (current: BalancedStockCard) => BalancedStockCard) => void;
 
-function Transcription({ transcription, onEdit }: { transcription: BalancedStockCard; onEdit: EditTranscription }) {
+function Transcription({ transcription, framed, onCreate, onEdit, product, onProductChange }: {
+  transcription: BalancedStockCard;
+  /** Card frame next to the scan preview; without a preview the dialog itself is the frame. */
+  framed: boolean;
+  onCreate: (mode: Mode, quantity?: number, expiry?: string) => void;
+  onEdit: EditTranscription;
+  product: Product | null;
+  onProductChange: (product: Product | null) => void;
+}) {
   const { card, adjustments } = transcription;
 
   function updateCard(update: (current: StockCardTranscription) => StockCardTranscription) {
@@ -100,37 +136,55 @@ function Transcription({ transcription, onEdit }: { transcription: BalancedStock
 
   const rows = card.rows;
   const activeAdjustments = new Set(Object.values(adjustments).flatMap((marks) => Object.values(marks ?? {})));
-  const currentStock = rows.findLast((row) => row.stock !== null)?.stock ?? card.carriedForwardStock;
-  const stockLabel = rows.at(-1)?.stock === null ? "Last recorded stock" : "Current stock";
+  const forecast = forecastStockCard(card);
+  const status = stockStatus(forecast, card.warningLevel);
+  // Suggested request size: about four weeks at the current rate.
+  const requestQuantity = forecast.dailyUse ? Math.max(1, Math.ceil(forecast.dailyUse * 28)) : undefined;
 
   return (
-    <section className="card-surface min-w-0 p-4 sm:p-5" aria-label="Stock card transcription">
+    <section className={framed ? "card-surface min-w-0 p-4 sm:p-5" : "min-w-0"} aria-label="Stock card transcription">
       <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <h2 className="text-xl font-semibold tracking-tight [overflow-wrap:anywhere]">{card.description ?? "Stock card transcription"}</h2>
           {card.code && <p className="mt-1 text-xs text-muted-foreground [overflow-wrap:anywhere]">{card.code}</p>}
         </div>
-        <dl className="flex flex-wrap gap-2 text-sm">
-          {currentStock !== null && (
-            <div className="rounded-full bg-(--brand-tint) px-3 py-1.5 text-(--brand-ink)">
-              <dt className="sr-only">{stockLabel}</dt>
-              <dd className="flex items-center gap-2 font-semibold tabular-nums">
-                <PillIcon weight="duotone" aria-hidden="true" className="size-5 text-(--brand)" />
-                {currentStock}
-              </dd>
-            </div>
-          )}
-          {card.warningLevel !== null && (
-            <div className="rounded-full bg-(--ochre-tint) px-3 py-1.5 text-(--ochre-ink)">
-              <dt className="sr-only">Warning level</dt>
-              <dd className="flex items-center gap-2 font-semibold tabular-nums">
-                <ShieldWarningIcon weight="duotone" aria-hidden="true" className="size-5 text-(--ochre)" />
-                {card.warningLevel}
-              </dd>
-            </div>
-          )}
-        </dl>
+        {status && <StockPill status={status} />}
       </div>
+
+      <div className="mb-4 grid gap-1.5 text-sm">
+        <span className="font-medium">Medicine in the Sawa catalogue</span>
+        <ProductCombobox value={product} onChange={onProductChange} />
+        {!product && <span className="text-xs text-muted-foreground">Pick the matching medicine. It is filled in when you submit a request or offer.</span>}
+      </div>
+
+      {(forecast.runoutDate || forecast.expired.length > 0) && (
+        <div className="mb-4 grid gap-3 rounded-xl border-2 border-border p-4 text-sm">
+          {forecast.runoutDate && <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="grid gap-1">
+              <p className="text-base">
+                {forecast.stock === 0
+                  ? <>You are out of stock.</>
+                  : forecast.usableStock === 0
+                    ? <>You have no usable stock left.</>
+                    : <>Expected to last until <strong className="font-semibold">{formatDate(forecast.runoutDate)}</strong> at the current rate.</>}
+              </p>
+              {forecast.usableStock !== 0 && <p className="text-muted-foreground">If your next delivery is close to or after this date, consider submitting a request.</p>}
+            </div>
+            <Button type="button" className={primary} onClick={() => onCreate("demand", requestQuantity)}>Submit request</Button>
+          </div>}
+          {forecast.expired.map((batch, index) => (
+            <p key={`expired-${batch.expiry}-${index}`} className={cn("text-(--brick)", forecast.runoutDate && "border-t pt-3")}>
+              <strong className="font-semibold tabular-nums">{batch.quantity}</strong> units expired on {formatDate(batch.expiry)}. Remove them from stock and dispose of them safely.
+            </p>
+          ))}
+          {forecast.expiring.map((batch, index) => (
+            <div key={`expiring-${batch.expiry}-${index}`} className="flex flex-wrap items-center justify-between gap-3 border-t pt-3">
+              <p>About <strong className="font-semibold tabular-nums">{batch.quantity}</strong> units expiring {formatDate(batch.expiry)} may go unused.</p>
+              <Button type="button" variant="outline" onClick={() => onCreate("offer", batch.quantity, batch.expiry)}>Submit offer</Button>
+            </div>
+          ))}
+        </div>
+      )}
 
       {activeAdjustments.size > 0 && (
         <div className="mb-2 flex flex-wrap gap-2 text-xs text-muted-foreground">
@@ -238,8 +292,8 @@ async function prepareImage(file: File): Promise<File | Blob> {
 }
 
 type ScanStatus =
-  | { status: "queued" | "processing" }
-  | { status: "complete"; transcription: BalancedStockCard }
+  | { status: "processing" }
+  | { status: "complete"; transcription: BalancedStockCard; product: Product | null }
   | { status: "failed"; error: string };
 
 type DocumentInput = { name: string; source: "upload" | "camera"; files: File[]; scannedAt?: number };
@@ -248,29 +302,37 @@ type ScanDocument = {
   name: string;
   source: DocumentInput["source"];
   scannedAt: number;
-  pages: { file: File; url: string }[];
+  /** `file` only for scans added in this session (needed to send them); saved scans come with signed URLs. */
+  pages: { url: string; type: string; file?: File }[];
 };
 type Scan = ScanDocument & ScanStatus;
 const transcriptionError = "The card couldn't be transcribed. Try again.";
+// Full catalogue row (the routes return products(*)); only these fields are checked.
+const productSchema = z.looseObject({ id: z.string(), name: z.string(), base_unit: z.string() })
+  .transform((product) => product as unknown as Product);
 const savedScanSchema = z.object({
   id: z.string().uuid(),
   scanned_at: z.string(),
   source: z.enum(["upload", "camera"]),
   transcription: stockCardSchema,
-  adjustments: z.record(z.string(), z.record(z.enum(["quantityIn", "quantityOut", "stock"]), z.enum(["scan", "edit"]))),
+  adjustments: z.record(z.string(), z.partialRecord(z.enum(["quantityIn", "quantityOut", "stock"]), z.enum(["scan", "edit"]))),
+  product: productSchema.nullable(),
+  pages: z.array(z.object({ url: z.string(), type: z.string() })),
 });
 
-export function InventoryPage() {
+export function StockCardsPage() {
   const input = useRef<HTMLInputElement>(null);
   const nextScanId = useRef(0);
   const cameraPages = useRef<Blob[]>([]);
   const cameraScannedAt = useRef<number | undefined>(undefined);
-  const queue = useRef<ScanDocument[]>([]);
-  const processing = useRef<AbortController | null>(null);
+  const inFlight = useRef(new Set<string>());
+  // Aborts every running transcription when the page unmounts.
+  const unmount = useRef(new AbortController());
   const previewUrls = useRef(new Set<string>());
   const editSaves = useRef(new Map<string, Promise<void>>());
   const latestEdits = useRef(new Map<string, BalancedStockCard>());
   const [scans, setScans] = useState<Scan[]>([]);
+  const [listing, setListing] = useState<{ mode: Mode; quantity?: number; expiry?: string; code: string; product: Product | null; key: number } | null>(null);
   const [cameraOpen, setCameraOpen] = useState(false);
   const [error, setError] = useState("");
 
@@ -290,23 +352,27 @@ export function InventoryPage() {
             name: scan.transcription.code || scan.transcription.description || "Stock card",
             source: scan.source,
             scannedAt: new Date(scan.scanned_at).getTime(),
-            pages: [],
+            pages: scan.pages,
             status: "complete",
             transcription: { card: scan.transcription, adjustments: scan.adjustments },
+            product: scan.product,
           }))];
         });
       })
-      .catch(() => { if (active) setError("Could not load saved stock cards."); });
+      .catch((loadError) => {
+        console.error("Could not load saved stock cards", loadError);
+        if (active) setError("Could not load saved stock cards.");
+      });
     return () => { active = false; };
   }, []);
 
   useEffect(() => {
     const urls = previewUrls.current;
-    const queuedScans = queue.current;
+    // Fresh per mount: dev Strict Mode unmounts once and must not leave an aborted controller behind.
+    const controller = new AbortController();
+    unmount.current = controller;
     return () => {
-      processing.current?.abort();
-      processing.current = null;
-      queuedScans.length = 0;
+      controller.abort();
       urls.forEach((url) => URL.revokeObjectURL(url));
       urls.clear();
     };
@@ -318,79 +384,68 @@ export function InventoryPage() {
     } : scan));
   }
 
-  async function processScans() {
-    if (processing.current) return;
-    const controller = new AbortController();
-    processing.current = controller;
+  /** Every scan is its own request, so they all transcribe at the same time. */
+  async function transcribeScan(scan: ScanDocument) {
+    if (inFlight.current.has(scan.id)) return;
+    inFlight.current.add(scan.id);
+    const { signal } = unmount.current;
+    updateScan(scan.id, { status: "processing" });
 
     try {
-      while (!controller.signal.aborted) {
-        const scan = queue.current.shift();
-        if (!scan) break;
-        updateScan(scan.id, { status: "processing" });
-
+      const form = new FormData();
+      form.append("scanId", scan.id);
+      form.append("scannedAt", new Date(scan.scannedAt).toISOString());
+      let size = 0;
+      for (const { file } of scan.pages) {
+        if (!file) continue;
+        const content = file.type === stockCardPdfType ? file : await prepareImage(file).catch(() => file);
+        if (signal.aborted) return;
+        size += content.size;
+        form.append(scan.source === "camera" ? "page" : "file", content, file.name);
+      }
+      if (size > maxStockCardBytes) {
+        updateScan(scan.id, { status: "failed", error: "This document is larger than 10 MB. Try smaller page images." });
+        return;
+      }
+      for (let attempt = 0; attempt < 2 && !signal.aborted; attempt++) {
         try {
-          const form = new FormData();
-          form.append("scanId", scan.id);
-          form.append("scannedAt", new Date(scan.scannedAt).toISOString());
-          let size = 0;
-          for (const { file } of scan.pages) {
-            const content = file.type === stockCardPdfType ? file : await prepareImage(file).catch(() => file);
-            if (controller.signal.aborted) break;
-            size += content.size;
-            form.append(scan.source === "camera" ? "page" : "file", content, file.name);
-          }
-          if (controller.signal.aborted) break;
-          if (size > maxStockCardBytes) {
-            updateScan(scan.id, { status: "failed", error: "This document is larger than 10 MB. Try smaller page images." });
-            continue;
-          }
-          for (let attempt = 0; attempt < 2 && !controller.signal.aborted; attempt++) {
-            try {
-              const response = await fetch("/api/stock-cards/transcribe", {
-                method: "POST",
-                body: form,
-                signal: controller.signal,
-              });
-              const data = await response.json().catch(() => null);
-              if (controller.signal.aborted) break;
+          const response = await fetch("/api/stock-cards/transcribe", { method: "POST", body: form, signal });
+          const data = await response.json().catch(() => null);
+          if (signal.aborted) return;
 
-              const result = z.object({
-                card: stockCardSchema,
-                adjustments: savedScanSchema.shape.adjustments,
-              }).safeParse(data);
-              if (response.ok && result.success) {
-                updateScan(scan.id, { status: "complete", transcription: result.data });
-                break;
-              }
+          const result = z.object({
+            card: stockCardSchema,
+            adjustments: savedScanSchema.shape.adjustments,
+            product: productSchema.nullable(),
+          }).safeParse(data);
+          if (response.ok && result.success) {
+            const { product, ...transcription } = result.data;
+            updateScan(scan.id, { status: "complete", transcription, product });
+            return;
+          }
 
-              if (response.ok) console.error("Unexpected stock card response", result.error);
-              if (attempt === 1) {
-                updateScan(scan.id, {
-                  status: "failed",
-                  error: typeof data?.error === "string" ? data.error : transcriptionError,
-                });
-              }
-            } catch (scanError) {
-              if (controller.signal.aborted) break;
-              console.error("Stock card request failed", scanError);
-              if (attempt === 1) {
-                updateScan(scan.id, { status: "failed", error: "Could not send this scan. Check your connection and retry." });
-              }
-            }
+          if (response.ok) console.error("Unexpected stock card response", result.error);
+          if (attempt === 1) {
+            updateScan(scan.id, {
+              status: "failed",
+              error: typeof data?.error === "string" ? data.error : transcriptionError,
+            });
           }
         } catch (scanError) {
-          if (!controller.signal.aborted) {
-            console.error("Stock card request failed", scanError);
+          if (signal.aborted) return;
+          console.error("Stock card request failed", scanError);
+          if (attempt === 1) {
             updateScan(scan.id, { status: "failed", error: "Could not send this scan. Check your connection and retry." });
           }
         }
       }
-    } finally {
-      if (processing.current === controller) {
-        processing.current = null;
-        if (queue.current.length) void processScans();
+    } catch (scanError) {
+      if (!signal.aborted) {
+        console.error("Stock card request failed", scanError);
+        updateScan(scan.id, { status: "failed", error: "Could not send this scan. Check your connection and retry." });
       }
+    } finally {
+      inFlight.current.delete(scan.id);
     }
   }
 
@@ -403,19 +458,15 @@ export function InventoryPage() {
       pages: files.map((file) => {
         const url = URL.createObjectURL(file);
         previewUrls.current.add(url);
-        return { file, url };
+        return { file, url, type: file.type || stockCardPdfType };
       }),
     }));
-    setScans((current) => [...current, ...documents.map((document): Scan => ({ ...document, status: "queued" }))]);
-    queue.current.push(...documents);
-    void processScans();
+    setScans((current) => [...current, ...documents.map((document): Scan => ({ ...document, status: "processing" }))]);
+    documents.forEach((document) => void transcribeScan(document));
   }
 
   function retryScan(scan: ScanDocument) {
-    if (queue.current.some((item) => item.id === scan.id)) return;
-    updateScan(scan.id, { status: "queued" });
-    queue.current.push(scan);
-    void processScans();
+    void transcribeScan(scan);
   }
 
   function upload(event: ChangeEvent<HTMLInputElement>) {
@@ -456,7 +507,7 @@ export function InventoryPage() {
     if (scan.status !== "complete") return;
     const transcription = update(latestEdits.current.get(scan.id) ?? scan.transcription);
     latestEdits.current.set(scan.id, transcription);
-    setScans((current) => current.map((item) => item.id === scan.id ? { ...scan, transcription } : item));
+    setScans((current) => current.map((item) => item.id === scan.id && item.status === "complete" ? { ...item, transcription } : item));
     const previous = editSaves.current.get(scan.id) ?? Promise.resolve();
     const next = previous.catch(() => {}).then(async () => {
       const response = await fetch("/api/stock-cards", {
@@ -470,12 +521,30 @@ export function InventoryPage() {
     void next.catch((saveError) => setError(saveError.message));
   }
 
+  function changeProduct(scan: Scan, product: Product | null) {
+    setScans((current) => current.map((item) => item.id === scan.id && item.status === "complete" ? { ...item, product } : item));
+    const previous = editSaves.current.get(scan.id) ?? Promise.resolve();
+    const next = previous.catch(() => {}).then(async () => {
+      const response = await fetch("/api/stock-cards", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: scan.id, productId: product?.id ?? null }),
+      });
+      if (!response.ok) throw new Error("Could not save the medicine for this stock card.");
+    });
+    editSaves.current.set(scan.id, next);
+    void next.catch((saveError) => setError(saveError.message));
+  }
+
   const cameraAvailable = typeof navigator !== "undefined" && typeof navigator.mediaDevices?.getUserMedia === "function";
 
   return (
     <div className="grid min-w-0 gap-5">
       <header className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-3xl font-semibold tracking-tight">Inventory</h1>
+        <div className="grid gap-1">
+          <h1 className="text-3xl font-semibold tracking-tight">Stock cards</h1>
+          <p className="text-sm text-muted-foreground">Scan a stock card for a quick read on usage and expiry. The paper card stays your record.</p>
+        </div>
         <div className="flex flex-wrap gap-2">
           <input ref={input} type="file" accept={stockCardFileTypes.join(",")} multiple onChange={upload} hidden />
           <Button type="button" size="lg" variant="outline" onClick={() => input.current?.click()}>
@@ -510,7 +579,6 @@ export function InventoryPage() {
         </div>
       </header>
 
-      <p className="text-sm text-muted-foreground">Each uploaded file is one document. Upload a multipage document as a single PDF.</p>
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
 
       <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,12rem),1fr))] gap-4">
@@ -520,55 +588,135 @@ export function InventoryPage() {
             scan={scan}
             onRetry={() => retryScan(scan)}
             onEdit={(update) => editScan(scan, update)}
+            onProductChange={(product) => changeProduct(scan, product)}
+            onCreate={(mode, quantity, expiry) => setListing({
+              mode, quantity, expiry, key: Date.now(),
+              code: scan.status === "complete" ? scan.transcription.card.code ?? "" : "",
+              product: scan.status === "complete" ? scan.product : null,
+            })}
           />
         ))}
       </div>
+      <Dialog open={listing !== null} onOpenChange={(open) => { if (!open) setListing(null); }}>
+        <DialogContent className="sm:max-w-lg">
+          <DialogHeader><DialogTitle>New {listing?.mode === "offer" ? "offer" : "request"}</DialogTitle></DialogHeader>
+          {listing && <>
+            {listing.code && !listing.product && <p className="text-sm text-muted-foreground">Select the medicine matching stock card code {listing.code}.</p>}
+            <NewListingForm key={listing.key} initialMode={listing.mode} initialQuantity={listing.quantity ? String(listing.quantity) : ""} initialExpiry={listing.expiry} initialProduct={listing.product} onCreated={() => setListing(null)} />
+          </>}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
 
-const scanTime = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
+const dayMonth = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short" });
+
+/** "12 Dec" this year, "12 Dec 2027" otherwise. */
+function shortDate(iso: string): string {
+  const date = new Date(`${iso}T00:00:00`);
+  return date.getFullYear() === new Date().getFullYear() ? dayMonth.format(date) : formatDate(iso);
+}
+
+function daysFromToday(iso: string): number {
+  const today = new Date();
+  return Math.round((new Date(`${iso}T00:00:00`).getTime() - new Date(today.getFullYear(), today.getMonth(), today.getDate()).getTime()) / 86_400_000);
+}
+
+const clock = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+const weekday = new Intl.DateTimeFormat(undefined, { weekday: "long" });
+const fullDate = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" });
+
+/** "Today, 14:05" · "Yesterday, 09:30" · "Monday, 18:12" (within a week) · "21 Nov 2026, 08:00". */
+function formatScanTime(date: Date, now = new Date()): string {
+  const startOfDay = (value: Date) => new Date(value.getFullYear(), value.getMonth(), value.getDate()).getTime();
+  const daysAgo = Math.round((startOfDay(now) - startOfDay(date)) / 86_400_000);
+  const day = daysAgo === 0 ? "Today"
+    : daysAgo === 1 ? "Yesterday"
+    : daysAgo > 1 && daysAgo < 7 ? weekday.format(date)
+    : fullDate.format(date);
+  return `${day}, ${clock.format(date)}`;
+}
 const scanStatusLabel = {
-  queued: "Waiting to transcribe",
   processing: "Transcribing",
   failed: "Transcription failed",
 };
 
-function ScanCard({ scan, onRetry, onEdit }: { scan: Scan; onRetry: () => void; onEdit: EditTranscription }) {
+function ScanCard({ scan, onRetry, onEdit, onCreate, onProductChange }: {
+  scan: Scan;
+  onProductChange: (product: Product | null) => void;
+  onRetry: () => void;
+  onEdit: EditTranscription;
+  onCreate: (mode: Mode, quantity?: number, expiry?: string) => void;
+}) {
+  const [open, setOpen] = useState(false);
   const firstPage = scan.pages[0];
   const card = scan.status === "complete" ? scan.transcription.card : null;
-  const title = card?.code?.trim() || card?.description?.trim() || scan.name;
+  const forecast = card ? forecastStockCard(card) : null;
+  const status = forecast && card ? stockStatus(forecast, card.warningLevel) : null;
+  const product = scan.status === "complete" ? scan.product : null;
+  const title = product?.name || card?.description?.trim() || card?.code?.trim() || scan.name;
+  const runoutDays = forecast?.runoutDate ? daysFromToday(forecast.runoutDate) : null;
+  const surplus = forecast?.expiring.reduce((sum, batch) => sum + batch.quantity, 0) ?? 0;
+  const expired = status?.expired ?? 0;
   const timestamp = new Date(scan.scannedAt);
   const timeLabel = (
     <time dateTime={timestamp.toISOString()} className="flex items-center gap-1.5">
       <ClockIcon weight="duotone" aria-hidden="true" className="size-3.5 shrink-0" />
-      {scanTime.format(timestamp)}
+      {formatScanTime(timestamp)}
     </time>
   );
 
   return (
-    <Dialog>
+    <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger render={<button type="button" className="card-surface grid min-w-0 cursor-pointer overflow-hidden text-left transition-colors hover:border-(--brand)/35 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring" />}>
         <span className="relative block aspect-[4/3] overflow-hidden bg-muted">
           {!firstPage ? (
             <span className="flex size-full items-center justify-center text-(--brand)"><PillIcon weight="duotone" aria-hidden="true" className="size-12" /></span>
-          ) : firstPage.file.type === stockCardPdfType ? (
-            <StockCardPdfThumbnail file={firstPage.file} />
+          ) : firstPage.type === stockCardPdfType ? (
+            <StockCardPdfThumbnail file={firstPage.file ?? firstPage.url} />
           ) : (
-            <Image src={firstPage.url} alt="" fill sizes="224px" className="object-contain" unoptimized />
+            <Image src={firstPage.url} alt="" fill sizes="(min-width: 640px) 16rem, 100vw" className="object-cover object-top" unoptimized />
           )}
-        </span>
-        <span className="grid min-w-0 gap-1 p-3">
-          <span className="flex min-w-0 items-center gap-1.5 font-medium">
-            <PillIcon weight="duotone" aria-hidden="true" className="size-4 shrink-0 text-(--brand)" />
-            <span className="truncate">{title}</span>
-          </span>
-          <span className="text-xs text-muted-foreground">{timeLabel}</span>
-          {scan.status !== "complete" && (
-            <span className={scan.status === "failed" ? "text-xs text-destructive" : "text-xs text-muted-foreground"}>
-              {scanStatusLabel[scan.status]}
+          {status && (
+            <span className={cn("absolute bottom-2 left-2 flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold tabular-nums shadow-sm", stockLevelStyle[status.level].pill)}>
+              <span aria-hidden="true" className={cn("size-2 shrink-0 rounded-full", stockLevelStyle[status.level].dot)} />
+              {status.headline}
             </span>
           )}
+        </span>
+        <span className="grid min-w-0 content-start gap-2 p-3">
+          <span className="line-clamp-2 font-medium leading-snug" title={title}>{title}</span>
+
+          {scan.status !== "complete" ? (
+            <span className={cn("flex items-center gap-1.5 text-xs", scan.status === "failed" ? "text-destructive" : "text-muted-foreground")}>
+              {scan.status === "processing" && <Spinner />}
+              {scanStatusLabel[scan.status]}
+            </span>
+          ) : (
+            <span className="grid gap-1 text-xs">
+              {forecast?.runoutDate && (forecast.usableStock ?? 0) > 0 && (
+                <span className={cn("flex items-center gap-1.5", runoutDays !== null && runoutDays <= 14 ? "font-medium text-(--ochre-ink)" : "text-foreground")}>
+                  <HourglassMediumIcon weight="duotone" aria-hidden="true" className="size-4 shrink-0 opacity-80" />
+                  <span>Lasts until <span className="font-medium tabular-nums">{shortDate(forecast.runoutDate)}</span></span>
+                </span>
+              )}
+              {surplus > 0 && (
+                <span className="flex items-center gap-1.5 font-medium text-(--surplus)">
+                  <SurplusIcon className="size-4" />
+                  <span className="tabular-nums">{surplus} surplus by {shortDate(forecast!.expiring[0].expiry)}</span>
+                </span>
+              )}
+              {expired > 0 && (
+                <span className="flex items-center gap-1.5 font-medium text-(--brick)">
+                  <WarningIcon weight="duotone" aria-hidden="true" className="size-4 shrink-0" />
+                  <span className="tabular-nums">{expired} expired</span>
+                </span>
+              )}
+            </span>
+          )}
+
+          <span className="text-xs text-muted-foreground">{timeLabel}</span>
         </span>
       </DialogTrigger>
       <DialogContent className="max-h-[calc(100dvh-2rem)] max-w-[min(72rem,calc(100%-2rem))] grid-rows-[auto_minmax(0,1fr)] overflow-hidden sm:max-w-[min(72rem,calc(100%-2rem))] sm:p-6">
@@ -582,11 +730,11 @@ function ScanCard({ scan, onRetry, onEdit }: { scan: Scan; onRetry: () => void; 
         <div className="min-h-0 overflow-y-auto">
           <div className={`grid min-w-0 items-start gap-4 ${scan.pages.length ? "md:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]" : ""}`}>
             {scan.pages.length > 0 && <div className="grid min-w-0 gap-4">
-              {scan.pages.map(({ file, url }, index) => (
+              {scan.pages.map(({ url, type }, index) => (
                 <figure key={url} className="min-w-0 overflow-hidden rounded-lg bg-muted">
-                  {file.type === stockCardPdfType ? (
+                  {type === stockCardPdfType ? (
                     <>
-                      <object data={url} type={stockCardPdfType} aria-label={`PDF preview: ${file.name}`} className="aspect-[3/4] w-full" />
+                      <object data={url} type={stockCardPdfType} aria-label="PDF preview of the stock card" className="aspect-[3/4] w-full" />
                       <a href={url} target="_blank" rel="noreferrer" className="block px-3 py-2 text-sm font-medium underline">
                         Open PDF
                       </a>
@@ -594,14 +742,13 @@ function ScanCard({ scan, onRetry, onEdit }: { scan: Scan; onRetry: () => void; 
                   ) : (
                     <>
                       {scan.pages.length > 1 && <figcaption className="px-3 py-2 text-sm font-medium">Page {index + 1}</figcaption>}
-                      <Image src={url} alt={`Stock card: ${file.name}`} width={1200} height={1600} className="h-auto w-full" unoptimized />
+                      <Image src={url} alt={scan.pages.length > 1 ? `Stock card, page ${index + 1}` : "Stock card"} width={1200} height={1600} className="h-auto w-full" unoptimized />
                     </>
                   )}
                 </figure>
               ))}
             </div>}
-            {scan.status === "complete" && <Transcription transcription={scan.transcription} onEdit={onEdit} />}
-            {scan.status === "queued" && <p role="status" className="text-sm text-muted-foreground">Waiting to transcribe…</p>}
+            {scan.status === "complete" && <Transcription transcription={scan.transcription} framed={scan.pages.length > 0} product={scan.product} onProductChange={onProductChange} onCreate={(mode, quantity, expiry) => { setOpen(false); onCreate(mode, quantity, expiry); }} onEdit={onEdit} />}
             {scan.status === "processing" && <p role="status" className="text-sm text-muted-foreground">Reading the stock card…</p>}
             {scan.status === "failed" && (
               <div className="grid justify-items-start gap-2">

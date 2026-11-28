@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { CaretDown, MagnifyingGlass, Package, Swap, SignOut, UserCircle, type Icon } from "@phosphor-icons/react";
+import { CaretDown, ClipboardText, MagnifyingGlass, Swap, SignOut, UserCircle, type Icon } from "@phosphor-icons/react";
 import { buttonVariants } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -117,7 +117,7 @@ function navItems(signedIn: boolean): NavItem[] {
     ...(signedIn
       ? [
           { href: "/listings", label: "Listings", icon: Swap },
-          { href: "/inventory", label: "Inventory", icon: Package },
+          { href: "/stock-cards", label: "Stock cards", icon: ClipboardText },
         ]
       : []),
   ];

@@ -1,11 +1,14 @@
 import OpenAI from "openai";
 import { zodTextFormat } from "openai/helpers/zod";
 import { Agent, fetch } from "undici";
-import { maxStockCardBytes, stockCardPdfType, stockCardSchema } from "@/lib/stock-card";
+import { maxStockCardBytes, stockCardBucket, stockCardPdfType, stockCardSchema, type StoredPage } from "@/lib/stock-card";
 import { createSawaServerClient } from "@/lib/sawa/server";
 import { reconcileStockCard } from "@/lib/stock-card-balance";
+import { matchStockCardProduct } from "@/lib/stock-card-product";
 import type { Json } from "@/lib/sawa/database.types";
 import { z } from "zod";
+
+const model = "gpt-6.2-astra";
 
 // Consecutive transcriptions can hit a closed pooled socket before the next upload starts.
 const dispatcher = new Agent({ allowH2: false, pipelining: 0 });
@@ -37,6 +40,23 @@ function detectImageType(bytes: Buffer) {
     return "image/webp";
   }
   return null;
+}
+
+const extension: Record<string, string> = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", [stockCardPdfType]: "pdf" };
+
+async function storePages(
+  supabase: Awaited<ReturnType<typeof createSawaServerClient>>,
+  folder: string,
+  pages: { bytes: Buffer; type: string }[],
+): Promise<StoredPage[]> {
+  const bucket = supabase.storage.from(stockCardBucket);
+  return Promise.all(pages.map(async ({ bytes, type }, index) => {
+    const path = `${folder}/${index + 1}.${extension[type]}`;
+    // upsert: a retried scan overwrites its own pages.
+    const { error } = await bucket.upload(path, bytes, { contentType: type, upsert: true });
+    if (error) throw error;
+    return { path, type };
+  }));
 }
 
 export async function POST(request: Request) {
@@ -75,10 +95,12 @@ export async function POST(request: Request) {
   }
 
   const content: OpenAI.Responses.ResponseInputContent[] = [];
+  const pageFiles: { bytes: Buffer; type: string }[] = [];
   let isPdf = false;
   for (const file of files) {
     const bytes = Buffer.from(await file.arrayBuffer());
     const imageType = detectImageType(bytes);
+    pageFiles.push({ bytes, type: imageType ?? stockCardPdfType });
     if (imageType) {
       content.push({ type: "input_image", image_url: `data:${imageType};base64,${bytes.toString("base64")}`, detail: "original" });
     } else if (uploads.length === 1 && bytes.subarray(0, 5).toString("ascii") === "%PDF-") {
@@ -103,8 +125,14 @@ export async function POST(request: Request) {
       timeout: 85_000,
       maxRetries: 0,
     });
+    // Keep the pages so the clinic can look at the card later. Runs alongside the transcription;
+    // a failed upload only costs the preview, never the scan.
+    const storing = storePages(supabase, `${user.id}/${scanId.data}`, pageFiles).catch((uploadError) => {
+      console.warn("Could not store stock card pages", { message: uploadError instanceof Error ? uploadError.message : "UnknownError" });
+      return [] as StoredPage[];
+    });
     const response = await openai.responses.parse({
-      model: "gpt-6.2-astra",
+      model,
       store: false,
       max_output_tokens: isPdf || photos.length > 1 ? 16_000 : 7_000,
       reasoning: { effort: "low" },
@@ -121,6 +149,13 @@ export async function POST(request: Request) {
       return Response.json({ error: "The card could not be read. Try a clearer photo." }, { status: 422 });
     }
     const transcription = reconcileStockCard(response.output_parsed);
+    // Optional extra: the clinic can still pick the medicine by hand.
+    const product = await matchStockCardProduct(openai, supabase, transcription.card, { model, signal: request.signal })
+      .then(async (match) => match && (await supabase.from("products").select("*").eq("id", match.id).single()).data)
+      .catch((matchError) => {
+        console.warn("Stock card product match failed", { name: matchError instanceof Error ? matchError.name : "UnknownError" });
+        return null;
+      });
     const { error: saveError } = await supabase.from("stock_card_scans").upsert({
       id: scanId.data,
       facility_id: user.id,
@@ -128,12 +163,14 @@ export async function POST(request: Request) {
       source: photos.length ? "camera" : "upload",
       transcription: transcription.card as Json,
       adjustments: transcription.adjustments as Json,
+      product_id: product?.id ?? null,
+      pages: await storing,
     });
     if (saveError) {
       console.error("Could not save stock card transcription", saveError);
       return Response.json({ error: "The card was read, but could not be saved. Retry this scan." }, { status: 500 });
     }
-    return Response.json(transcription, { headers: { "Cache-Control": "no-store" } });
+    return Response.json({ ...transcription, product }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
     if (error instanceof OpenAI.APIError) {
       const cause = error.cause as { name?: string; code?: string; cause?: { code?: string } } | undefined;

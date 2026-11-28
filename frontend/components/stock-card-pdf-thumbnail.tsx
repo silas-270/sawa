@@ -4,7 +4,8 @@ import { useEffect, useRef, useState } from "react";
 import { FilePdfIcon } from "@phosphor-icons/react";
 import type { PDFDocumentLoadingTask } from "pdfjs-dist";
 
-export function StockCardPdfThumbnail({ file }: { file: File }) {
+/** `file`: a File picked in this session, or the (signed) URL of a stored PDF. */
+export function StockCardPdfThumbnail({ file }: { file: File | string }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [ready, setReady] = useState(false);
 
@@ -17,7 +18,12 @@ export function StockCardPdfThumbnail({ file }: { file: File }) {
     async function renderThumbnail(target: HTMLCanvasElement) {
       try {
         const pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs");
-        const data = await file.arrayBuffer();
+        const data = typeof file === "string"
+          ? await fetch(file).then((response) => {
+            if (!response.ok) throw new Error("PDF unavailable");
+            return response.arrayBuffer();
+          })
+          : await file.arrayBuffer();
         if (cancelled) return;
 
         pdfjs.GlobalWorkerOptions.workerSrc = new URL(

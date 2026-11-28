@@ -1,11 +1,11 @@
 import { z } from "zod";
-import { stockCardSchema } from "@/lib/stock-card";
+import { stockCardBucket, stockCardSchema, storedPageSchema } from "@/lib/stock-card";
 import { createSawaServerClient } from "@/lib/sawa/server";
 import type { Json } from "@/lib/sawa/database.types";
 
 const savedCardSchema = z.object({
   card: stockCardSchema,
-  adjustments: z.record(z.string(), z.record(z.enum(["quantityIn", "quantityOut", "stock"]), z.enum(["scan", "edit"]))),
+  adjustments: z.record(z.string(), z.partialRecord(z.enum(["quantityIn", "quantityOut", "stock"]), z.enum(["scan", "edit"]))),
 });
 
 export async function GET() {
@@ -14,11 +14,23 @@ export async function GET() {
   if (!user) return Response.json({ error: "Log in to view stock cards." }, { status: 401 });
 
   const { data, error } = await supabase.from("stock_card_scans")
-    .select("id, scanned_at, source, transcription, adjustments")
+    .select("id, scanned_at, source, transcription, adjustments, next_delivery_date, pages, product:products(*)")
     .eq("facility_id", user.id)
     .order("scanned_at", { ascending: false });
   if (error) return Response.json({ error: "Could not load stock cards." }, { status: 500 });
-  return Response.json(data, { headers: { "Cache-Control": "no-store" } });
+
+  // Private bucket: hand out short-lived links (a reload fetches new ones).
+  const stored = data.map((scan) => storedPageSchema.array().catch([]).parse(scan.pages));
+  const paths = stored.flat().map((page) => page.path);
+  const { data: signed } = paths.length
+    ? await supabase.storage.from(stockCardBucket).createSignedUrls(paths, 60 * 60)
+    : { data: [] };
+  const urls = new Map((signed ?? []).flatMap((link) => link.path && link.signedUrl ? [[link.path, link.signedUrl]] : []));
+  const scans = data.map((scan, index) => ({
+    ...scan,
+    pages: stored[index].flatMap((page) => urls.has(page.path) ? [{ url: urls.get(page.path)!, type: page.type }] : []),
+  }));
+  return Response.json(scans, { headers: { "Cache-Control": "no-store" } });
 }
 
 export async function PATCH(request: Request) {
@@ -27,13 +39,22 @@ export async function PATCH(request: Request) {
   if (!user) return Response.json({ error: "Log in to edit stock cards." }, { status: 401 });
 
   const body = await request.json().catch(() => null);
-  const parsed = z.object({ id: z.string().uuid(), transcription: savedCardSchema }).safeParse(body);
+  const parsed = z.object({
+    id: z.string().uuid(),
+    transcription: savedCardSchema.optional(),
+    nextDeliveryDate: z.iso.date().nullable().optional(),
+    productId: z.string().uuid().nullable().optional(),
+  }).refine((value) => value.transcription !== undefined || value.nextDeliveryDate !== undefined || value.productId !== undefined).safeParse(body);
   if (!parsed.success) return Response.json({ error: "Invalid stock card." }, { status: 400 });
 
   const { data, error } = await supabase.from("stock_card_scans")
     .update({
-      transcription: parsed.data.transcription.card as Json,
-      adjustments: parsed.data.transcription.adjustments as Json,
+      ...(parsed.data.transcription ? {
+        transcription: parsed.data.transcription.card as Json,
+        adjustments: parsed.data.transcription.adjustments as Json,
+      } : {}),
+      ...(parsed.data.nextDeliveryDate !== undefined ? { next_delivery_date: parsed.data.nextDeliveryDate } : {}),
+      ...(parsed.data.productId !== undefined ? { product_id: parsed.data.productId } : {}),
     })
     .eq("id", parsed.data.id)
     .eq("facility_id", user.id)

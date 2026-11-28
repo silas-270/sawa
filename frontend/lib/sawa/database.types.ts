@@ -348,6 +348,9 @@ export type Database = {
           source: string
           transcription: Json
           adjustments: Json
+          next_delivery_date: string | null
+          product_id: string | null
+          pages: Json
         }
         Insert: {
           id?: string
@@ -356,6 +359,9 @@ export type Database = {
           source: string
           transcription: Json
           adjustments?: Json
+          next_delivery_date?: string | null
+          product_id?: string | null
+          pages?: Json
         }
         Update: {
           id?: string
@@ -364,12 +370,21 @@ export type Database = {
           source?: string
           transcription?: Json
           adjustments?: Json
+          next_delivery_date?: string | null
+          product_id?: string | null
+          pages?: Json
         }
         Relationships: [{
           foreignKeyName: "stock_card_scans_facility_id_fkey"
           columns: ["facility_id"]
           isOneToOne: false
           referencedRelation: "facilities"
+          referencedColumns: ["id"]
+        }, {
+          foreignKeyName: "stock_card_scans_product_id_fkey"
+          columns: ["product_id"]
+          isOneToOne: false
+          referencedRelation: "products"
           referencedColumns: ["id"]
         }]
       }
