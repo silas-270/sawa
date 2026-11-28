@@ -108,7 +108,7 @@ export function NewListingForm({ onCreated, initialMode = "offer" }: { onCreated
 
         {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
         <Button type="submit" disabled={busy} className={cn(primary, sheetAction)}>
-          {busy ? <><Spinner /> Saving…</> : mode === "offer" ? "Offer surplus" : "Post need"}
+          {busy ? <><Spinner /> Saving…</> : mode === "offer" ? "Post offer" : "Post request"}
         </Button>
       </form>
 
