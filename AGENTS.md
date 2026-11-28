@@ -43,7 +43,7 @@ frontend/                # Next.js 16 + shadcn (base-ui) – eigene Regeln: fron
     listing-ui.tsx       # Bausteine für Listing-Karten: FormTile, BigQuantity, ProductName, NeedIcon/SurplusIcon, SortSelect, CountPill, primary/secondary
     pictograms.tsx       # eigene SVG-Piktogramme je Darreichungsform + dosageForm(product)
     clinic-photo.tsx     # <ClinicPhoto/>: Foto je Demo-Klinik (public/clinics/), sonst Initialen
-    logo.tsx             # Sawa-Zeichen (geteilte Kapsel) + Wortmarke
+    logo.tsx             # Sawa-Zeichen (Seelöwe, SVG in public/sawa-seal.svg) + Wortmarke
     browse/              # browse-page.tsx (Intro, Suche/Filter, Angebots-Kacheln)
     listings/            # listings-page.tsx (Karten, Kontakte, Sortierung, History), new-listing-form.tsx
     account/             # account-page.tsx
