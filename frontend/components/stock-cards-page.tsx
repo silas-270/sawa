@@ -9,7 +9,7 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { Spinner } from "@/components/states";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { NeedIcon, primary, SurplusIcon } from "@/components/listing-ui";
-import { MY_OFFERS_ANCHOR } from "@/components/listings/anchors";
+import { MY_OFFERS_ANCHOR, MY_REQUESTS_ANCHOR } from "@/components/listings/anchors";
 import { api } from "@/lib/sawa/client";
 import { useDataVersion, useLoader } from "@/lib/sawa/hooks";
 import Link from "next/link";
@@ -172,10 +172,11 @@ function ScanPages({ pages }: { pages: ScanPage[] }) {
   </>;
 }
 
-function Transcription({ transcription, imported, pages, hasOffer, onCreate, onEdit }: {
+function Transcription({ transcription, imported, pages, hasOffer, hasRequest, onCreate, onEdit }: {
   transcription: BalancedStockCard;
-  /** This clinic already has an active offer for the scan's medicine. */
+  /** This clinic already has an active offer / request for the scan's medicine. */
   hasOffer: boolean;
+  hasRequest: boolean;
   /** From the inventory system import rather than a scan or upload. */
   imported: boolean;
   /** Scanned pages, behind their own "See scanned image" button. */
@@ -250,10 +251,16 @@ function Transcription({ transcription, imported, pages, hasOffer, onCreate, onE
               </p>
             </div>
             <div className="flex flex-wrap items-center justify-end gap-x-3 gap-y-1">
-              {forecast.usableStock !== 0 && <span className="text-muted-foreground">No delivery before then?</span>}
-              <Button type="button" variant={hasSurplus ? "outline" : "default"} className={hasSurplus ? undefined : primary} onClick={() => onCreate("demand", requestQuantity)}>
-                <NeedIcon className={cn("size-4", !hasSurplus && "text-current")} /> Submit request
-              </Button>
+              {hasRequest ? (
+                <Link href={`/listings#${MY_REQUESTS_ANCHOR}`} className={cn(buttonVariants({ variant: hasSurplus ? "outline" : "default" }), !hasSurplus && primary)}>
+                  <NeedIcon className={cn("size-4", !hasSurplus && "text-current")} /> See my existing request
+                </Link>
+              ) : <>
+                {forecast.usableStock !== 0 && <span className="text-muted-foreground">No delivery before then?</span>}
+                <Button type="button" variant={hasSurplus ? "outline" : "default"} className={hasSurplus ? undefined : primary} onClick={() => onCreate("demand", requestQuantity)}>
+                  <NeedIcon className={cn("size-4", !hasSurplus && "text-current")} /> Submit request
+                </Button>
+              </>}
             </div>
           </div>}
           {forecast.expired.map((batch, index) => (
@@ -441,10 +448,12 @@ const savedScanSchema = z.object({
 });
 
 export function StockCardsPage() {
-  // Active offers of this clinic, to point "Submit offer" at an offer that already exists.
+  // Active offers / requests of this clinic, to point the buttons at listings that already exist.
   const dataVersion = useDataVersion();
   const myOffers = useLoader(() => api.myOffers(), [dataVersion]);
+  const myRequests = useLoader(() => api.myDemands(), [dataVersion]);
   const offeredProducts = new Set((myOffers.data ?? []).filter((offer) => offer.status === "active").map((offer) => offer.product_id));
+  const requestedProducts = new Set((myRequests.data ?? []).filter((demand) => demand.status === "active").map((demand) => demand.product_id));
   const input = useRef<HTMLInputElement>(null);
   const nextScanId = useRef(0);
   const cameraPages = useRef<Blob[]>([]);
@@ -722,6 +731,7 @@ export function StockCardsPage() {
             key={scan.id}
             scan={scan}
             hasOffer={scan.status === "complete" && scan.product !== null && offeredProducts.has(scan.product.id)}
+            hasRequest={scan.status === "complete" && scan.product !== null && requestedProducts.has(scan.product.id)}
             onRetry={() => retryScan(scan)}
             onEdit={(update) => editScan(scan, update)}
             onProductChange={(product) => changeProduct(scan, product)}
@@ -778,9 +788,10 @@ const scanStatusLabel = {
   failed: "Transcription failed",
 };
 
-function ScanCard({ scan, hasOffer, onRetry, onEdit, onCreate, onProductChange }: {
+function ScanCard({ scan, hasOffer, hasRequest, onRetry, onEdit, onCreate, onProductChange }: {
   scan: Scan;
   hasOffer: boolean;
+  hasRequest: boolean;
   onProductChange: (product: Product | null) => void;
   onRetry: () => void;
   onEdit: EditTranscription;
@@ -899,7 +910,7 @@ function ScanCard({ scan, hasOffer, onRetry, onEdit, onCreate, onProductChange }
         </div>
         <div className="min-h-0 overflow-y-auto">
           <div className="grid min-w-0 items-start gap-4">
-            {scan.status === "complete" && <Transcription transcription={scan.transcription} imported={scan.source === "import"} pages={scan.pages} hasOffer={hasOffer} onCreate={(mode, quantity, expiry) => { setOpen(false); onCreate(mode, quantity, expiry); }} onEdit={onEdit} />}
+            {scan.status === "complete" && <Transcription transcription={scan.transcription} imported={scan.source === "import"} pages={scan.pages} hasOffer={hasOffer} hasRequest={hasRequest} onCreate={(mode, quantity, expiry) => { setOpen(false); onCreate(mode, quantity, expiry); }} onEdit={onEdit} />}
             {scan.status === "processing" && <p role="status" className="text-sm text-muted-foreground">Reading the stock card…</p>}
             {scan.status !== "complete" && scan.pages.length > 0 && (
               <div className="flex flex-wrap items-start gap-2"><ScanPages pages={scan.pages} /></div>
