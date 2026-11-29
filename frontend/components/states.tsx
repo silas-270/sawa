@@ -18,7 +18,7 @@ export function Skeleton({ className }: { className?: string }) {
 }
 
 export function Spinner({ className }: { className?: string }) {
-  return <CircleNotch weight="bold" aria-hidden="true" className={cn("size-4 motion-safe:animate-spin", className)} />;
+  return <CircleNotch weight="duotone" aria-hidden="true" className={cn("size-4 motion-safe:animate-spin", className)} />;
 }
 
 /** Wraps a skeleton so screen readers announce "Loading …" once instead of reading placeholders. */
@@ -77,7 +77,7 @@ export function ErrorState({ message, onRetry, className }: { message: string; o
       </p>
       {onRetry && (
         <Button size="sm" variant="outline" className="bg-card hover:bg-(--paper-deep)" onClick={onRetry}>
-          <ArrowClockwise weight="bold" /> Try again
+          <ArrowClockwise weight="duotone" /> Try again
         </Button>
       )}
     </div>

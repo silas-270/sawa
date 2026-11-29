@@ -30,6 +30,24 @@ export type StockCardTranscription = z.infer<typeof stockCardSchema>;
 
 type MovementRow = StockCardTranscription["rows"][number];
 
+/**
+ * A date typed into the table → ISO (YYYY-MM-DD), or null while it isn't a complete, real date.
+ * Accepts ISO and the card's day-month-year (17.11.26, 17/11/2026, 17-11-26).
+ */
+export function parseCardDate(text: string): string | null {
+  const value = text.trim();
+  let year: number, month: number, day: number;
+  const iso = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(value);
+  const dmy = /^(\d{1,2})[./\s-](\d{1,2})[./\s-](\d{2}|\d{4})$/.exec(value);
+  if (iso) [year, month, day] = [Number(iso[1]), Number(iso[2]), Number(iso[3])];
+  else if (dmy) [day, month, year] = [Number(dmy[1]), Number(dmy[2]), Number(dmy[3].length === 2 ? `20${dmy[3]}` : dmy[3])];
+  else return null;
+  const date = new Date(Date.UTC(year, month - 1, day));
+  return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day
+    ? date.toISOString().slice(0, 10)
+    : null;
+}
+
 function isEmptyRow(row: MovementRow): boolean {
   return !row.date.raw?.trim() && !row.date.iso && !row.originDestinationReference?.trim()
     && row.quantityIn === null && row.quantityOut === null && row.stock === null && row.expiryDates.length === 0;

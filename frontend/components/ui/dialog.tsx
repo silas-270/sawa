@@ -76,7 +76,7 @@ function DialogContent({
             }
           >
             <XIcon
-              weight="bold"
+              weight="duotone"
             />
             <span className="sr-only">Close</span>
           </DialogPrimitive.Close>

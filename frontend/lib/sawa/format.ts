@@ -22,6 +22,12 @@ export function expiryText(isoDate: string | null): string {
   return `expires ${formatDate(isoDate!)}`;
 }
 
+/** Expiry date already passed (expiring today still counts as usable). */
+export function isExpired(isoDate: string | null): boolean {
+  const d = daysUntil(isoDate);
+  return d !== null && d < 0;
+}
+
 /** Expiring within 60 days → worth highlighting. */
 export function expiresSoon(isoDate: string | null): boolean {
   const d = daysUntil(isoDate);

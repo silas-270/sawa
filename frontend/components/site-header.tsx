@@ -79,7 +79,7 @@ export function SiteHeader() {
               >
                 {facility && <ClinicPhoto name={clinicName} photo={facility.photo_url} size={36} />}
                 <span className="sr-only">{clinicName}, account menu</span>
-                <CaretDown weight="bold" aria-hidden="true" className="size-4 motion-safe:transition-transform group-data-popup-open:rotate-180" />
+                <CaretDown weight="duotone" aria-hidden="true" className="size-4 motion-safe:transition-transform group-data-popup-open:rotate-180" />
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="w-64">
                 <div className="flex items-center gap-2.5 px-2 py-1.5">
@@ -116,7 +116,7 @@ function navItems(signedIn: boolean): NavItem[] {
     { href: "/browse", label: "Browse", icon: MagnifyingGlass },
     ...(signedIn
       ? [
-          { href: "/listings", label: "Listings", icon: Swap },
+          { href: "/listings", label: "My listings", icon: Swap },
           { href: "/stock-cards", label: "Stock cards", icon: ClipboardText },
         ]
       : []),

@@ -1,9 +1,9 @@
 "use client";
 
 import type { ComponentType } from "react";
-import { ArrowsDownUp, Hand, HandHeart, type IconProps } from "@phosphor-icons/react";
+import { ArrowsDownUp, CellSignalFull, CellSignalLow, CellSignalMedium, Hand, HandHeart, HourglassMedium, type IconProps } from "@phosphor-icons/react";
 import { cn } from "@/lib/utils";
-import { qty } from "@/lib/sawa/format";
+import { expiresSoon, expiryText, isExpired, qty } from "@/lib/sawa/format";
 import { dosageForm, FormPictogram } from "@/components/pictograms";
 import { ClinicPhoto } from "@/components/clinic-photo";
 
@@ -62,6 +62,34 @@ export function FormTile({ product, tone, size = "md" }: { product: ListingProdu
       )}
     >
       <FormPictogram form={dosageForm(product)} className={size === "md" ? "size-7" : "size-5"} strokeWidth={1.6} />
+    </span>
+  );
+}
+
+const urgencyIcons = { low: CellSignalLow, medium: CellSignalMedium, high: CellSignalFull } as const;
+
+/** Priority bars for a request's urgency: one bar = low, two = medium, full = urgent. */
+export function UrgencyIcon({ urgency, className }: { urgency: "low" | "medium" | "high"; className?: string }) {
+  const Icon = urgencyIcons[urgency];
+  return <Icon weight="duotone" aria-hidden="true" className={cn("size-4 shrink-0", className)} />;
+}
+
+/** Colour of an offer by its expiry date: red once expired, ochre within 60 days, otherwise green. */
+export function offerTone(date: string | null): Tone {
+  return isExpired(date) ? "brick" : expiresSoon(date) ? "ochre" : "green";
+}
+
+/** Text colour for an expiry date, matching `offerTone` (normal text when it isn't close). */
+export function expiryTextClass(date: string | null): string | undefined {
+  return isExpired(date) ? "font-medium text-(--brick)" : expiresSoon(date) ? "font-medium text-(--ochre-ink)" : undefined;
+}
+
+/** Expiry of an offer: hourglass + "expires in 12 days", coloured like `offerTone`. */
+export function ExpiryLabel({ date }: { date: string | null }) {
+  return (
+    <span className={cn("inline-flex items-center gap-1", expiryTextClass(date))}>
+      <HourglassMedium weight="duotone" aria-hidden="true" className="size-3.5 shrink-0" />
+      {expiryText(date)}
     </span>
   );
 }

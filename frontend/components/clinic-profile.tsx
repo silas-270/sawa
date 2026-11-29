@@ -7,12 +7,12 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { AuthLinks } from "@/components/auth-links";
 import { StaticMap } from "@/components/static-map";
-import { ClinicAvatar, CountPill, NeedIcon, primary, SurplusIcon } from "@/components/listing-ui";
+import { ClinicAvatar, CountPill, expiryTextClass, NeedIcon, primary, SurplusIcon, UrgencyIcon } from "@/components/listing-ui";
 import { ErrorState, LoadingRegion, Skeleton } from "@/components/states";
 import { cn } from "@/lib/utils";
 import { api } from "@/lib/sawa/client";
 import { useLoader, useSession } from "@/lib/sawa/hooks";
-import { expiresSoon, expiryText, km, ownerTypeLabel, qty, urgencyLabel } from "@/lib/sawa/format";
+import { expiryText, km, ownerTypeLabel, qty, urgencyLabel } from "@/lib/sawa/format";
 import type { ClinicProfile, PublicFacility, Urgency } from "@/lib/sawa/api";
 
 /**
@@ -159,7 +159,7 @@ function ProfileDetails({ profile, isMe }: { profile: ClinicProfile; isMe?: bool
           name: o.product.name,
           amount: qty(o.quantity, o.product.base_unit),
           note: expiryText(o.expiry_date),
-          noteClass: expiresSoon(o.expiry_date) ? "font-medium text-(--ochre-ink)" : "text-muted-foreground",
+          noteClass: expiryTextClass(o.expiry_date) ?? "text-muted-foreground",
         }))}
       />
       <ListingSection
@@ -172,6 +172,7 @@ function ProfileDetails({ profile, isMe }: { profile: ClinicProfile; isMe?: bool
           amount: qty(d.quantity, d.product.base_unit),
           note: d.urgency === "high" ? urgencyLabel.high : `${urgencyLabel[d.urgency]} priority`,
           noteClass: urgencyText[d.urgency],
+          noteIcon: <UrgencyIcon urgency={d.urgency} className="size-3.5" />,
         }))}
       />
 
@@ -193,7 +194,7 @@ function ProfileDetails({ profile, isMe }: { profile: ClinicProfile; isMe?: bool
 
 const ROWS = 3;
 
-type Row = { id: string; name: string; amount: string; note: string; noteClass: string };
+type Row = { id: string; name: string; amount: string; note: string; noteClass: string; noteIcon?: ReactNode };
 
 function ListingSection({ title, icon, rows, empty }: { title: string; icon: ReactNode; rows: Row[]; empty: string }) {
   const [showAll, setShowAll] = useState(false);
@@ -212,7 +213,7 @@ function ListingSection({ title, icon, rows, empty }: { title: string; icon: Rea
             <li key={r.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-3 py-2">
               <span className="truncate font-medium" title={r.name}>{r.name}</span>
               <span className="text-right font-semibold tabular-nums">{r.amount}</span>
-              <span className={cn("col-span-2 text-xs", r.noteClass)}>{r.note}</span>
+              <span className={cn("col-span-2 flex items-center gap-1 text-xs", r.noteClass)}>{r.noteIcon}{r.note}</span>
             </li>
           ))}
         </ul>

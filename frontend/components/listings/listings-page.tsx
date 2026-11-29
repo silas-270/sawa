@@ -6,7 +6,7 @@
  */
 
 import { Children, useEffect, useState, type FormEvent, type ReactNode } from "react";
-import { CaretDown, ChatCircleDots, Check, EnvelopeSimple, Handshake, PencilSimple, Plus } from "@phosphor-icons/react";
+import { CaretDown, ChatCircleDots, Check, EnvelopeSimple, FloppyDisk, Handshake, PencilSimple, Plus, Trash, XCircle } from "@phosphor-icons/react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -19,10 +19,10 @@ import { ErrorState, LoadingRegion, Skeleton, Spinner } from "@/components/state
 import { cn } from "@/lib/utils";
 import { api } from "@/lib/sawa/client";
 import { errorMessage, notifyDataChanged, useDataVersion, useLoader, useSession } from "@/lib/sawa/hooks";
-import { expiresSoon, expiryText, km, qty, urgencyLabel } from "@/lib/sawa/format";
+import { expiryText, km, qty, urgencyLabel } from "@/lib/sawa/format";
 import type { ContactState, FeedItem, ListingContact, MyListings, Urgency } from "@/lib/sawa/api";
 import { markSeen, newsFor, syncSeen, type News, type SeenStore } from "@/lib/sawa/seen";
-import { BigQuantity, CountPill, FormTile, NeedIcon, primary, ProductName, secondary, SortSelect, SurplusIcon, type ListingProduct, type Tone } from "@/components/listing-ui";
+import { BigQuantity, CountPill, ExpiryLabel, FormTile, NeedIcon, offerTone, UrgencyIcon, primary, ProductName, secondary, SortSelect, SurplusIcon, type ListingProduct, type Tone } from "@/components/listing-ui";
 import { ClinicPhoto } from "@/components/clinic-photo";
 
 type OfferRow = MyListings["offers"][number];
@@ -47,12 +47,12 @@ export function ListingsPage() {
     <div className="grid gap-8">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="grid gap-1">
-          <h1 className="text-3xl font-semibold tracking-tight">Listings</h1>
+          <h1 className="text-3xl font-semibold tracking-tight">My listings</h1>
           {signedIn && <MyImpact version={version} />}
         </div>
         <RequireLogin what="" quiet>
           <Button size="lg" className={primary} onClick={() => create("offer")}>
-            <Plus weight="bold" aria-hidden="true" /> New listing
+            <Plus weight="duotone" aria-hidden="true" /> New listing
           </Button>
         </RequireLogin>
       </div>
@@ -218,7 +218,7 @@ function Section({ id, kind, title, count, empty, action, refreshing, children }
       {items.length > SECTION_LIMIT && (
         <Button variant="outline" className={cn(secondary, "justify-self-center rounded-full")} onClick={() => setShowAll((v) => !v)}>
           {showAll ? "Show less" : `Show ${items.length - SECTION_LIMIT} more`}
-          <CaretDown weight="bold" aria-hidden="true" className={cn("transition-transform", showAll && "rotate-180")} />
+          <CaretDown weight="duotone" aria-hidden="true" className={cn("transition-transform", showAll && "rotate-180")} />
         </Button>
       )}
     </section>
@@ -240,7 +240,7 @@ function History({ items }: { items: (OfferRow | DemandRow)[] }) {
         >
           <span className="text-lg font-semibold">History</span>
           <CountPill count={items.length} />
-          <CaretDown weight="bold" aria-hidden="true" className={cn("size-4 transition-transform", open && "rotate-180")} />
+          <CaretDown weight="duotone" aria-hidden="true" className={cn("size-4 transition-transform", open && "rotate-180")} />
         </button>
       </h2>
       {open && (
@@ -301,7 +301,7 @@ function StartTile({ kind, title, text, onClick }: { kind: "need" | "surplus"; t
       <span className="font-semibold">{title}</span>
       <span className="text-sm text-muted-foreground">{text}</span>
       <span className="mt-1 flex items-center gap-1 text-sm font-medium text-(--brand)">
-        <Plus weight="bold" aria-hidden="true" className="size-4" /> Create listing
+        <Plus weight="duotone" aria-hidden="true" className="size-4" /> Create listing
       </span>
     </button>
   );
@@ -311,7 +311,7 @@ function SectionEmpty({ text, cta, onClick }: { text: string; cta: string; onCli
   return (
     <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border-2 border-dashed px-5 py-4 text-sm text-muted-foreground">
       <span>{text}</span>
-      <Button size="sm" variant="outline" className={secondary} onClick={onClick}><Plus weight="bold" /> {cta}</Button>
+      <Button size="sm" variant="outline" className={secondary} onClick={onClick}><Plus weight="duotone" /> {cta}</Button>
     </div>
   );
 }
@@ -414,7 +414,7 @@ function ListingCard({
                   {contacts.slice(0, 3).map((c) => <ClinicPhoto key={c.key} name={c.partner.name} photo={c.partner.photo_url} size={24} ring />)}
                 </span>
                 {matchesLabel}
-                <CaretDown weight="bold" aria-hidden="true" className={cn("size-4 text-muted-foreground transition-transform max-sm:ml-auto", expanded && "rotate-180")} />
+                <CaretDown weight="duotone" aria-hidden="true" className={cn("size-4 text-muted-foreground transition-transform max-sm:ml-auto", expanded && "rotate-180")} />
                 {unread > 0 && (
                   <span
                     className="absolute -right-1.5 -top-1.5 grid size-5 place-items-center rounded-full bg-(--ochre) text-[11px] font-semibold text-white tabular-nums ring-2 ring-card"
@@ -475,7 +475,6 @@ function DemandItem({ d, onChange, onContact, onOpen, news }: { d: DemandRow; on
 function OfferItem({ o, onChange, onContact, onOpen, news }: { o: OfferRow; onChange: () => void; onContact: (f: FeedItem) => void; onOpen?: () => void; news?: News[] }) {
   const [editing, setEditing] = useState(false);
   const exp = expiryText(o.expiry_date);
-  const soon = expiresSoon(o.expiry_date);
   return (
     <>
       <ListingCard
@@ -483,9 +482,9 @@ function OfferItem({ o, onChange, onContact, onOpen, news }: { o: OfferRow; onCh
         product={o.product}
         quantity={o.quantity}
         unit={o.product.base_unit}
-        tone={soon ? "ochre" : "green"}
+        tone={offerTone(o.expiry_date)}
         label={`${o.product.name}, ${exp}`}
-        aside={<span className={cn(soon && "rounded-full bg-(--ochre-tint) px-2 py-0.5 font-medium text-(--ochre-ink)")}>{exp}</span>}
+        aside={<ExpiryLabel date={o.expiry_date} />}
         contacts={o.contacts}
         onEdit={() => setEditing(true)}
         onChange={onChange}
@@ -513,7 +512,7 @@ function useDialogAction(onDone: () => void) {
 }
 
 const toggleClass =
-  "flex-1 rounded-lg border px-3 py-2 text-sm font-medium aria-pressed:border-(--brand) aria-pressed:bg-(--brand-tint) aria-pressed:text-(--brand-ink)";
+  "flex flex-1 items-center justify-center gap-1.5 rounded-lg border px-3 py-2 text-sm font-medium aria-pressed:border-(--brand) aria-pressed:bg-(--brand-tint) aria-pressed:text-(--brand-ink)";
 
 function EditDemandDialog({ d, open, onOpenChange, onChange }: { d: DemandRow; open: boolean; onOpenChange: (o: boolean) => void; onChange: () => void }) {
   const [quantity, setQuantity] = useState(String(d.quantity));
@@ -549,15 +548,15 @@ function EditDemandDialog({ d, open, onOpenChange, onChange }: { d: DemandRow; o
               <div className="mt-1 flex gap-2">
                 {(["low", "medium", "high"] as Urgency[]).map((u) => (
                   <button key={u} type="button" className={toggleClass} aria-pressed={urgency === u} onClick={() => setUrgency(u)}>
-                    {urgencyLabel[u]}
+                    <UrgencyIcon urgency={u} /> {urgencyLabel[u]}
                   </button>
                 ))}
               </div>
             </fieldset>
             {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
             <div className="flex items-center justify-between gap-2">
-              <Button type="button" variant="destructive" onClick={() => setConfirmDelete(true)}>Delete</Button>
-              <Button type="submit" disabled={busy} className={primary}>{busy ? <><Spinner /> Saving…</> : "Save"}</Button>
+              <Button type="button" variant="destructive" onClick={() => setConfirmDelete(true)}><Trash weight="duotone" aria-hidden="true" /> Delete</Button>
+              <Button type="submit" disabled={busy} className={primary}>{busy ? <><Spinner /> Saving…</> : <><FloppyDisk weight="duotone" aria-hidden="true" /> Save</>}</Button>
             </div>
           </form>
         </DialogContent>
@@ -573,7 +572,7 @@ function EditDemandDialog({ d, open, onOpenChange, onChange }: { d: DemandRow; o
           </p>
           <div className="flex justify-end gap-2">
             <Button variant="outline" className={secondary} onClick={() => setConfirmDelete(false)}>Cancel</Button>
-            <Button variant="destructive" disabled={busy} onClick={() => run(() => api.deleteDemand(d.id))}>{busy ? <><Spinner /> Deleting…</> : "Delete"}</Button>
+            <Button variant="destructive" disabled={busy} onClick={() => run(() => api.deleteDemand(d.id))}>{busy ? <><Spinner /> Deleting…</> : <><Trash weight="duotone" aria-hidden="true" /> Delete</>}</Button>
           </div>
         </DialogContent>
       </Dialog>
@@ -595,7 +594,7 @@ function EditOfferDialog({ o, open, onOpenChange, onChange }: { o: OfferRow; ope
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-3">
-            <FormTile product={o.product} tone={expiresSoon(o.expiry_date) ? "ochre" : "green"} size="sm" />
+            <FormTile product={o.product} tone={offerTone(o.expiry_date)} size="sm" />
             <ProductName product={o.product} />
           </DialogTitle>
         </DialogHeader>
@@ -614,7 +613,7 @@ function EditOfferDialog({ o, open, onOpenChange, onChange }: { o: OfferRow; ope
           {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
           <div className="flex items-center justify-between gap-2">
             <Button type="button" variant="outline" className={secondary} disabled={busy} onClick={() => run(() => api.closeOffer(o.id), "close")}>{label("close", "Close listing")}</Button>
-            <Button type="submit" disabled={busy} className={primary}>{label("default", "Save")}</Button>
+            <Button type="submit" disabled={busy} className={primary}>{label("default", "Save", <FloppyDisk weight="duotone" aria-hidden="true" />)}</Button>
           </div>
         </form>
       </DialogContent>
@@ -670,12 +669,12 @@ function ContactRow({ c, unit, myQuantity, onChange, onContact }: { c: ListingCo
           )}
           {c.state === "incoming" && m && (
             <>
-              <Button size="sm" disabled={busy} variant="outline" className={smallSecondary} onClick={() => run(() => api.rejectMatch(m.id), "reject")}>{label("reject", "Decline")}</Button>
-              <Button size="sm" disabled={busy} className={smallPrimary} onClick={() => run(() => api.acceptMatch(m.id), "accept")}>{label("accept", "Accept")}</Button>
+              <Button size="sm" disabled={busy} variant="outline" className={smallSecondary} onClick={() => run(() => api.rejectMatch(m.id), "reject")}>{label("reject", "Decline", <XCircle weight="duotone" aria-hidden="true" />)}</Button>
+              <Button size="sm" disabled={busy} className={smallPrimary} onClick={() => run(() => api.acceptMatch(m.id), "accept")}>{label("accept", "Accept", <Handshake weight="duotone" aria-hidden="true" />)}</Button>
             </>
           )}
           {c.state === "accepted" && m && m.role === "recipient" && (
-            <Button size="sm" disabled={busy} className={smallPrimary} onClick={() => run(() => api.completeMatch(m.id), "complete")}>{label("complete", "Received", <Check weight="bold" />)}</Button>
+            <Button size="sm" disabled={busy} className={smallPrimary} onClick={() => run(() => api.completeMatch(m.id), "complete")}>{label("complete", "Received", <Check weight="duotone" />)}</Button>
           )}
           {c.state === "accepted" && m && (
             <Button size="sm" disabled={busy} variant="ghost" onClick={() => run(() => api.cancelMatch(m.id), "cancel")}>{label("cancel", "Cancel")}</Button>

@@ -55,7 +55,7 @@ export function StaticMap({ location, zoom = 15, className }: { location: Clinic
         )}
       </div>
       <MapPin
-        weight="fill"
+        weight="duotone"
         aria-hidden="true"
         className="absolute top-1/2 left-1/2 size-9 -translate-x-1/2 -translate-y-full text-(--brand) drop-shadow-[0_1px_1px_rgb(255_255_255/0.9)]"
       />

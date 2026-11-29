@@ -118,7 +118,7 @@ function DropdownMenuSubTrigger({
       {...props}
     >
       {children}
-      <ChevronRightIcon weight="bold" className="ml-auto" />
+      <ChevronRightIcon weight="duotone" className="ml-auto" />
     </MenuPrimitive.SubmenuTrigger>
   )
 }
@@ -170,7 +170,7 @@ function DropdownMenuCheckboxItem({
       >
         <MenuPrimitive.CheckboxItemIndicator>
           <CheckIcon
-            weight="bold"
+            weight="duotone"
           />
         </MenuPrimitive.CheckboxItemIndicator>
       </span>
@@ -212,7 +212,7 @@ function DropdownMenuRadioItem({
       >
         <MenuPrimitive.RadioItemIndicator>
           <CheckIcon
-            weight="bold"
+            weight="duotone"
           />
         </MenuPrimitive.RadioItemIndicator>
       </span>

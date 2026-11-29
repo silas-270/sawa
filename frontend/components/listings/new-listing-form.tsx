@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/states";
 import { Input } from "@/components/ui/input";
 import { ProductCombobox } from "@/components/product-combobox";
-import { NeedIcon, primary, sheetAction, SurplusIcon } from "@/components/listing-ui";
+import { NeedIcon, primary, sheetAction, SurplusIcon, UrgencyIcon } from "@/components/listing-ui";
 import { cn } from "@/lib/utils";
 import { api } from "@/lib/sawa/client";
 import { errorMessage, notifyDataChanged } from "@/lib/sawa/hooks";
@@ -105,7 +105,7 @@ export function NewListingForm({ onCreated, initialMode = "offer", initialQuanti
             <div className="mt-1 flex gap-2">
               {(["low", "medium", "high"] as Urgency[]).map((u) => (
                 <button key={u} type="button" className={toggle} aria-pressed={urgency === u} onClick={() => setUrgency(u)}>
-                  {urgencyLabel[u]}
+                  <UrgencyIcon urgency={u} /> {urgencyLabel[u]}
                 </button>
               ))}
             </div>

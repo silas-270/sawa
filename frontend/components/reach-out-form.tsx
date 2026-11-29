@@ -10,6 +10,7 @@ import { primary, sheetAction } from "@/components/listing-ui";
 import { cn } from "@/lib/utils";
 import { errorMessage, notifyDataChanged } from "@/lib/sawa/hooks";
 import type { PublicFacility } from "@/lib/sawa/api";
+import { PaperPlaneTilt } from "@phosphor-icons/react";
 
 export const textareaClass =
   "min-h-24 w-full rounded-lg border border-input bg-transparent px-3 py-2.5 text-base outline-none sm:min-h-20 sm:px-2.5 sm:py-2 sm:text-sm placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50";
@@ -58,7 +59,7 @@ export function ReachOutForm({
     return (
       <p role="status" className="rounded-lg bg-(--brand-tint) p-3 text-sm text-(--brand-ink)">
         Message sent to <ClinicName facility={to} />. You&apos;ll find the conversation and their answer under{" "}
-        <Link href="/listings" className="font-medium underline underline-offset-2">Listings</Link>.
+        <Link href="/listings" className="font-medium underline underline-offset-2">My listings</Link>.
       </p>
     );
   }
@@ -85,7 +86,7 @@ export function ReachOutForm({
       <p className="text-xs text-muted-foreground"><ClinicName facility={to} /> sees this message and can email you. Everything after that happens by email.</p>
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
       <Button type="submit" disabled={busy} className={cn(primary, sheetAction)}>
-        {busy ? <><Spinner /> Sending…</> : "Send"}
+        {busy ? <><Spinner /> Sending…</> : <><PaperPlaneTilt weight="duotone" aria-hidden="true" /> Send</>}
       </Button>
     </form>
   );

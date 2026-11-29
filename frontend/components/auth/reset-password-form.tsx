@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { FloppyDisk } from "@phosphor-icons/react";
 import { useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -75,7 +76,7 @@ export function ResetPasswordForm() {
       </label>
       {error && <p className="text-sm text-destructive" role="alert">{error}</p>}
       <Button className={`h-10 justify-self-start ${primary}`} disabled={busy} type="submit">
-        {busy && <Spinner />} {busy ? "Saving…" : "Save password"}
+        {busy ? <><Spinner /> Saving…</> : <><FloppyDisk weight="duotone" aria-hidden="true" /> Save password</>}
       </Button>
     </form>
   );

@@ -137,6 +137,11 @@ export function forecastStockCard(card: StockCardTranscription, now = new Date()
     expired,
     expiring,
     unknownStock,
+    // Earliest expiry among the stock that is left (earliest-expiring given out first) – what goes out next.
+    nextExpiry: (() => {
+      const next = usable.find((batch) => batch.expiry !== null)?.expiry;
+      return next == null ? null : isoDay(next);
+    })(),
   };
 }
 

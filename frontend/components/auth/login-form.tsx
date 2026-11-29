@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
-import { EnvelopeSimple } from "@phosphor-icons/react";
+import { EnvelopeSimple, PaperPlaneTilt } from "@phosphor-icons/react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { primary } from "@/components/listing-ui";
@@ -117,7 +117,7 @@ export function LoginForm() {
         {error && <p className="text-sm text-destructive" role="alert">{error}</p>}
         <div className="flex flex-wrap items-center gap-4">
           <Button className={`h-10 ${primary}`} disabled={busy} type="submit">
-            {busy && <Spinner />} {busy ? "Sending…" : "Send reset link"}
+            {busy ? <><Spinner /> Sending…</> : <><PaperPlaneTilt weight="duotone" aria-hidden="true" /> Send reset link</>}
           </Button>
           <button type="button" className={`text-sm ${linkClass}`} onClick={() => switchMode("login")}>Back to log in</button>
         </div>

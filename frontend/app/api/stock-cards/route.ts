@@ -63,3 +63,28 @@ export async function PATCH(request: Request) {
   if (error || !data) return Response.json({ error: "Could not save stock card edits." }, { status: 500 });
   return Response.json({ ok: true });
 }
+
+export async function DELETE(request: Request) {
+  const supabase = await createSawaServerClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) return Response.json({ error: "Log in to delete stock cards." }, { status: 401 });
+
+  const parsed = z.object({ id: z.string().uuid() }).safeParse(await request.json().catch(() => null));
+  if (!parsed.success) return Response.json({ error: "Invalid stock card." }, { status: 400 });
+
+  const { data, error } = await supabase.from("stock_card_scans")
+    .delete()
+    .eq("id", parsed.data.id)
+    .eq("facility_id", user.id)
+    .select("pages")
+    .maybeSingle();
+  if (error) return Response.json({ error: "Could not delete the stock card." }, { status: 500 });
+
+  // The scan is gone either way; leftover files only cost storage.
+  const paths = storedPageSchema.array().catch([]).parse(data?.pages ?? []).map((page) => page.path);
+  if (paths.length) {
+    const { error: removeError } = await supabase.storage.from(stockCardBucket).remove(paths);
+    if (removeError) console.warn("Could not remove stock card pages", { message: removeError.message });
+  }
+  return Response.json({ ok: true });
+}

@@ -14,7 +14,7 @@ function mapSrc(pin: ClinicLocation | null) {
 
 /**
  * Clinic location as a map pin. Shows a static map preview + button; the map
- * (/sign-up/map in an iframe – Google Maps or OpenStreetMap) only opens in a modal.
+ * (/sign-up/map in an iframe – OpenStreetMap) only opens in a modal.
  */
 export function LocationField({
   value,

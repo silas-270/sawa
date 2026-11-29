@@ -16,10 +16,10 @@ import { EmptyState, ErrorState, LoadingRegion, Skeleton, Spinner } from "@/comp
 import { cn } from "@/lib/utils";
 import { api, SIGN_UP_HREF } from "@/lib/sawa/client";
 import { errorMessage, useDebounced, useSession } from "@/lib/sawa/hooks";
-import { expiresSoon, expiryText, km } from "@/lib/sawa/format";
+import { expiryText, km } from "@/lib/sawa/format";
 import type { BrowseItem, BrowseSort } from "@/lib/sawa/api";
 import { ClinicPhoto } from "@/components/clinic-photo";
-import { BigQuantity, CountPill, duotone, FormTile, primary, ProductName, secondary, SortSelect, SurplusIcon } from "@/components/listing-ui";
+import { BigQuantity, CountPill, duotone, ExpiryLabel, FormTile, offerTone, primary, ProductName, secondary, SortSelect, SurplusIcon } from "@/components/listing-ui";
 
 const PAGE = 20;
 const UNITS = ["tablet", "capsule", "ml", "vial", "ampoule", "sachet", "unit"];
@@ -218,7 +218,6 @@ function OfferBrowser({ signedIn }: { signedIn: boolean }) {
 
       <ul className={cn("grid gap-3 transition-opacity sm:grid-cols-2 lg:grid-cols-3", loading && !loadingMore && items.length > 0 && "opacity-60")} aria-busy={loading || loadingMore}>
         {items.map((item) => {
-          const soon = expiresSoon(item.offer.expiry_date);
           const exp = expiryText(item.offer.expiry_date);
           const distance = km(item.distance_km);
           return (
@@ -233,11 +232,11 @@ function OfferBrowser({ signedIn }: { signedIn: boolean }) {
                   className="absolute inset-0 cursor-pointer rounded-[inherit] outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
                 />
                 <span className="flex items-start gap-3">
-                  <FormTile product={item.product} tone={soon ? "ochre" : "green"} />
+                  <FormTile product={item.product} tone={offerTone(item.offer.expiry_date)} />
                   <span className="grid min-w-0 gap-1 pt-0.5">
                     <ProductName product={item.product} />
                     <span className="text-xs text-muted-foreground">
-                      <span className={cn(soon && "rounded-full bg-(--ochre-tint) px-2 py-0.5 font-medium text-(--ochre-ink)")}>{exp}</span>
+                      <ExpiryLabel date={item.offer.expiry_date} />
                     </span>
                   </span>
                 </span>
@@ -263,7 +262,7 @@ function OfferBrowser({ signedIn }: { signedIn: boolean }) {
       {items.length < total && (
         <div className="mt-4 flex justify-center">
           <Button variant="outline" className={cn(secondary, "rounded-full")} onClick={loadMore} disabled={loading || loadingMore}>
-            {loadingMore ? <><Spinner /> Loading…</> : <>Show {Math.min(PAGE, total - items.length)} more <CaretDown weight="bold" aria-hidden="true" /></>}
+            {loadingMore ? <><Spinner /> Loading…</> : <>Show {Math.min(PAGE, total - items.length)} more <CaretDown weight="duotone" aria-hidden="true" /></>}
           </Button>
         </div>
       )}

@@ -25,7 +25,7 @@ This project uses [`next/font`](https://nextjs.org/docs/app/building-your-applic
 
 Select **Register clinic** from the home header or open `/sign-up` to register a clinic using Supabase Auth. The project’s public API settings are the defaults. To use a different Supabase project, set `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` together. If email confirmation is enabled, add your app’s `/sign-up/confirm` URL to the project’s Auth redirect allowlist.
 
-The signup map lets users drop a pin to fill latitude and longitude. It uses OpenStreetMap when a Google Maps JavaScript API key is unavailable. To use Google Maps, enable the Maps JavaScript API, restrict the browser key to your app’s website origins, and set `NEXT_PUBLIC_GOOGLE_MAPS_JAVASCRIPT_API_KEY` in `frontend/.env.local` before starting or building the app.
+The location picker (sign-up and account) lets clinics drop a pin on an OpenStreetMap map (Leaflet); no API key is needed.
 
 ## Learn More
 

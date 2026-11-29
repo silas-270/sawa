@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useRef, useState, type ChangeEvent, type FormEvent, type ReactNode } from "react";
-import { Buildings, Camera, CheckCircle, EnvelopeSimple, Eye, EyeSlash, Key, MapPin, ShieldCheck, Trash } from "@phosphor-icons/react";
+import { Buildings, Camera, CheckCircle, EnvelopeSimple, Eye, EyeSlash, FloppyDisk, Key, MapPin, ShieldCheck, Trash } from "@phosphor-icons/react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { LocationField } from "@/components/location-field";
@@ -306,7 +306,7 @@ function FacilityForm({ facility, onSaved }: { facility: MyFacility; onSaved: (f
         </div>
         {dirty && <Button type="reset" variant="ghost" disabled={busy}>Discard</Button>}
         <Button type="submit" size="lg" disabled={busy || !dirty} className={primary}>
-          {busy ? <><Spinner /> Saving…</> : "Save changes"}
+          {busy ? <><Spinner /> Saving…</> : <><FloppyDisk weight="duotone" aria-hidden="true" /> Save changes</>}
         </Button>
       </div>
     </form>

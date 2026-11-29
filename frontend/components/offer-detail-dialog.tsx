@@ -1,17 +1,17 @@
 "use client";
 
 import { useState } from "react";
-import { CalendarBlank, CaretDown, ChatCircleDots, MapPin, Barcode } from "@phosphor-icons/react";
+import { CaretDown, ChatCircleDots, HourglassMedium, MapPin, Barcode } from "@phosphor-icons/react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { AuthLinks } from "@/components/auth-links";
 import { ReachOutForm } from "@/components/reach-out-form";
 import { ClinicName } from "@/components/clinic-profile";
 import { ClinicPhoto } from "@/components/clinic-photo";
-import { BigQuantity, FormTile, primary, ProductName, sheetAction } from "@/components/listing-ui";
+import { BigQuantity, expiryTextClass, FormTile, offerTone, primary, ProductName, sheetAction } from "@/components/listing-ui";
 import { cn } from "@/lib/utils";
 import { api } from "@/lib/sawa/client";
-import { expiresSoon, expiryText, formatDate, km, ownerTypeLabel } from "@/lib/sawa/format";
+import { expiresSoon, expiryText, formatDate, isExpired, km, ownerTypeLabel } from "@/lib/sawa/format";
 import type { BrowseItem } from "@/lib/sawa/api";
 
 type Attributes = { route?: string[]; strength?: string; notes?: string; indications?: string[]; eml_sections?: string[] };
@@ -47,7 +47,7 @@ function OfferDetail({ item, signedIn, onRequested }: { item: BrowseItem; signed
   return (
     <>
       <DialogHeader className="flex-row items-center gap-3.5">
-        <FormTile product={product} tone={soon ? "ochre" : "green"} />
+        <FormTile product={product} tone={offerTone(offer.expiry_date)} />
         <div className="flex min-w-0 flex-1 flex-col gap-0.5 pr-8">
           <DialogTitle className="pr-0"><ProductName product={product} className="block truncate font-semibold" /></DialogTitle>
           <DialogDescription className="line-clamp-2 text-[13px]">{details || product.name}</DialogDescription>
@@ -58,14 +58,9 @@ function OfferDetail({ item, signedIn, onRequested }: { item: BrowseItem; signed
       <div className="grid gap-3 rounded-2xl bg-(--paper) p-4">
         <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-2">
           <BigQuantity kind="surplus" quantity={offer.quantity} unit={product.base_unit} />
-          <span
-            className={cn(
-              "mb-1 inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium",
-              soon ? "bg-(--ochre-tint) text-(--ochre-ink)" : "bg-card text-(--ink-soft)",
-            )}
-          >
-            <CalendarBlank weight="duotone" aria-hidden="true" className="size-4" />
-            {offer.expiry_date ? (soon ? expiryText(offer.expiry_date) : `until ${formatDate(offer.expiry_date)}`) : "no expiry date"}
+          <span className={cn("mb-1 inline-flex items-center gap-1.5 text-xs text-(--ink-soft)", expiryTextClass(offer.expiry_date))}>
+            <HourglassMedium weight="duotone" aria-hidden="true" className="size-4" />
+            {offer.expiry_date ? (soon || isExpired(offer.expiry_date) ? expiryText(offer.expiry_date) : `until ${formatDate(offer.expiry_date)}`) : "no expiry date"}
           </span>
         </div>
         {offer.batch_no && (
@@ -113,7 +108,7 @@ function OfferDetail({ item, signedIn, onRequested }: { item: BrowseItem; signed
         <details className="group rounded-xl text-sm">
           <summary className="flex w-fit cursor-pointer list-none items-center gap-2 rounded-lg py-1 text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
             About this medicine
-            <CaretDown weight="bold" aria-hidden="true" className="size-3.5 transition-transform group-open:rotate-180" />
+            <CaretDown weight="duotone" aria-hidden="true" className="size-3.5 transition-transform group-open:rotate-180" />
           </summary>
           <dl className="mt-2 grid gap-3 text-[13px]">
             {attrs.indications?.length ? <div><dt className="text-xs text-muted-foreground">Used for</dt><dd>{attrs.indications.join(", ")}</dd></div> : null}
