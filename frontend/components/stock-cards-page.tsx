@@ -2,13 +2,13 @@
 
 import Image from "next/image";
 import { useEffect, useId, useRef, useState, type ChangeEvent } from "react";
-import { CameraIcon, CaretDownIcon, ClockIcon, DatabaseIcon, ChartLineDownIcon, LightbulbFilamentIcon, PencilSimpleIcon, PillIcon, PlusCircleIcon, ShieldWarningIcon, TableIcon, TrashIcon, UploadSimpleIcon, WarningIcon } from "@phosphor-icons/react";
+import { CameraIcon, CaretDownIcon, ClipboardTextIcon, ClockIcon, DatabaseIcon, ChartLineDownIcon, LightbulbFilamentIcon, PencilSimpleIcon, PillIcon, PlusCircleIcon, ShieldWarningIcon, TableIcon, TrashIcon, UploadSimpleIcon, WarningIcon } from "@phosphor-icons/react";
 import { StockCardCamera } from "@/components/stock-card-camera";
 import { StockCardPdfThumbnail } from "@/components/stock-card-pdf-thumbnail";
 import { Button, buttonVariants } from "@/components/ui/button";
-import { Spinner } from "@/components/states";
+import { EmptyState, ErrorState, Skeleton, Spinner } from "@/components/states";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
-import { FormTile, NeedIcon, primary, SurplusIcon, type Tone } from "@/components/listing-ui";
+import { duotone, FormTile, NeedIcon, primary, SurplusIcon, type Tone } from "@/components/listing-ui";
 import { MY_OFFERS_ANCHOR, MY_REQUESTS_ANCHOR } from "@/components/listings/anchors";
 import { api } from "@/lib/sawa/client";
 import { useDataVersion, useLoader } from "@/lib/sawa/hooks";
@@ -33,11 +33,13 @@ const adjustmentStyle = {
   edit: { color: "bg-sky-100 dark:bg-sky-900/40", label: "Recalculated after an edit" },
 };
 
-function QuantityCell({ label, value, adjustment, nonNegative, onChange }: {
+function QuantityCell({ label, value, adjustment, nonNegative, live, onChange }: {
   label: string;
   value: number | null;
   adjustment?: StockAdjustment;
   nonNegative?: boolean;
+  /** Apply every valid keystroke (In/Out), so the forecast follows as you type. */
+  live?: boolean;
   onChange: (value: number | null) => void;
 }) {
   const [draft, setDraft] = useState<string | null>(null);
@@ -54,7 +56,12 @@ function QuantityCell({ label, value, adjustment, nonNegative, onChange }: {
         value={draft ?? value ?? ""}
         title={highlight?.label}
         aria-describedby={highlight ? descriptionId : undefined}
-        onChange={({ currentTarget }) => setDraft(currentTarget.value)}
+        onChange={({ currentTarget }) => {
+          setDraft(currentTarget.value);
+          if (live && currentTarget.value !== "" && currentTarget.validity.valid && Number.isFinite(currentTarget.valueAsNumber)) {
+            onChange(currentTarget.valueAsNumber);
+          }
+        }}
         onKeyDown={(event) => {
           if (event.key === "Enter") event.currentTarget.blur();
         }}
@@ -272,7 +279,9 @@ function Transcription({ transcription, imported, pages, hasOffer, hasRequest, o
                     ? <>You have no usable stock left.</>
                     : runsOutSoon
                       ? <>Expected to last only <strong className="font-semibold tabular-nums">{daysLeft} more {daysLeft === 1 ? "day" : "days"}</strong> at the current rate.</>
-                      : <>Expected to last until <strong className="font-semibold">{formatDate(forecast.runoutDate)}</strong> at the current rate.</>}
+                      : forecast.endsAtExpiry
+                        ? <>Expected to last until <strong className="font-semibold">{formatDate(forecast.runoutDate)}</strong>, when the remaining stock expires.</>
+                        : <>Expected to last until <strong className="font-semibold">{formatDate(forecast.runoutDate)}</strong> at the current rate.</>}
                 </span>
               </p>
             </div>
@@ -368,8 +377,8 @@ function Transcription({ transcription, imported, pages, hasOffer, hasRequest, o
                       onChange={({ currentTarget }) => updateRow(row.sourceRow, { originDestinationReference: currentTarget.value || null })}
                     />
                   </td>
-                  <QuantityCell label={`In, row ${row.sourceRow}`} value={row.quantityIn} adjustment={adjustments[row.sourceRow]?.quantityIn} nonNegative onChange={(value) => onEdit((current) => editStockCardQuantity(current, row.sourceRow, "quantityIn", value))} />
-                  <QuantityCell label={`Out, row ${row.sourceRow}`} value={row.quantityOut} adjustment={adjustments[row.sourceRow]?.quantityOut} nonNegative onChange={(value) => onEdit((current) => editStockCardQuantity(current, row.sourceRow, "quantityOut", value))} />
+                  <QuantityCell label={`In, row ${row.sourceRow}`} value={row.quantityIn} adjustment={adjustments[row.sourceRow]?.quantityIn} nonNegative live onChange={(value) => onEdit((current) => editStockCardQuantity(current, row.sourceRow, "quantityIn", value))} />
+                  <QuantityCell label={`Out, row ${row.sourceRow}`} value={row.quantityOut} adjustment={adjustments[row.sourceRow]?.quantityOut} nonNegative live onChange={(value) => onEdit((current) => editStockCardQuantity(current, row.sourceRow, "quantityOut", value))} />
                   <QuantityCell label={`Stock, row ${row.sourceRow}`} value={row.stock} adjustment={adjustments[row.sourceRow]?.stock} onChange={(value) => onEdit((current) => editStockCardQuantity(current, row.sourceRow, "stock", value))} />
                   <ExpiryCell label={`Expiry dates, row ${row.sourceRow}`} dates={row.expiryDates} onChange={(expiryDates) => updateRow(row.sourceRow, { expiryDates })} />
                 </tr>
@@ -488,11 +497,15 @@ export function StockCardsPage() {
   const previewUrls = useRef(new Set<string>());
   const editSaves = useRef(new Map<string, Promise<void>>());
   const latestEdits = useRef(new Map<string, BalancedStockCard>());
+  const saveTimers = useRef(new Map<string, ReturnType<typeof setTimeout>>());
   const [scans, setScans] = useState<Scan[]>([]);
   const [listing, setListing] = useState<{ mode: Mode; quantity?: number; expiry?: string; code: string; product: Product | null; key: number } | null>(null);
   const [cameraOpen, setCameraOpen] = useState(false);
   const [importing, setImporting] = useState(false);
   const [error, setError] = useState("");
+  // Saved scans: loading → skeleton tiles, loaded + none → empty state, failed → retry.
+  const [loadState, setLoadState] = useState<"loading" | "loaded" | "failed">("loading");
+  const [loadAttempt, setLoadAttempt] = useState(0);
 
   useEffect(() => {
     let active = true;
@@ -504,21 +517,35 @@ export function StockCardsPage() {
       .then((saved) => {
         if (!active) return;
         setScans((current) => mergeSaved(current, saved));
+        setLoadState("loaded");
       })
       .catch((loadError) => {
         console.error("Could not load saved stock cards", loadError);
-        if (active) setError("Could not load saved stock cards.");
+        if (active) setLoadState("failed");
       });
     return () => { active = false; };
-  }, []);
+  }, [loadAttempt]);
 
   useEffect(() => {
     const urls = previewUrls.current;
     // Fresh per mount: dev Strict Mode unmounts once and must not leave an aborted controller behind.
     const controller = new AbortController();
     unmount.current = controller;
+    const timers = saveTimers.current;
+    const edits = latestEdits.current;
     return () => {
       controller.abort();
+      // Leaving the page mid-pause: send the pending edits anyway (keepalive outlives the page).
+      timers.forEach((timer, id) => {
+        clearTimeout(timer);
+        void fetch("/api/stock-cards", {
+          method: "PATCH",
+          keepalive: true,
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ id, transcription: edits.get(id) }),
+        }).catch(() => {});
+      });
+      timers.clear();
       urls.forEach((url) => URL.revokeObjectURL(url));
       urls.clear();
     };
@@ -670,17 +697,23 @@ export function StockCardsPage() {
     const transcription = update(latestEdits.current.get(scan.id) ?? scan.transcription);
     latestEdits.current.set(scan.id, transcription);
     setScans((current) => current.map((item) => item.id === scan.id && item.status === "complete" ? { ...item, transcription } : item));
-    const previous = editSaves.current.get(scan.id) ?? Promise.resolve();
-    const next = previous.catch(() => {}).then(async () => {
-      const response = await fetch("/api/stock-cards", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ id: scan.id, transcription }),
+    // The page updates on every keystroke; the server gets the latest state once typing pauses.
+    clearTimeout(saveTimers.current.get(scan.id));
+    saveTimers.current.set(scan.id, setTimeout(() => {
+      saveTimers.current.delete(scan.id);
+      const latest = latestEdits.current.get(scan.id);
+      const previous = editSaves.current.get(scan.id) ?? Promise.resolve();
+      const next = previous.catch(() => {}).then(async () => {
+        const response = await fetch("/api/stock-cards", {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ id: scan.id, transcription: latest }),
+        });
+        if (!response.ok) throw new Error("Could not save stock card edits. Try editing the cell again.");
       });
-      if (!response.ok) throw new Error("Could not save stock card edits. Try editing the cell again.");
-    });
-    editSaves.current.set(scan.id, next);
-    void next.catch((saveError) => setError(saveError.message));
+      editSaves.current.set(scan.id, next);
+      void next.catch((saveError) => setError(saveError.message));
+    }, 600));
   }
 
   function changeProduct(scan: Scan, product: Product | null) {
@@ -766,7 +799,23 @@ export function StockCardsPage() {
 
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
 
-      <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,12rem),1fr))] gap-4">
+      {loadState === "failed" && (
+        <ErrorState
+          message="Could not load your saved stock cards."
+          onRetry={() => { setLoadState("loading"); setLoadAttempt((attempt) => attempt + 1); }}
+        />
+      )}
+
+      {loadState === "loaded" && scans.length === 0 && (
+        <EmptyState icon={duotone(ClipboardTextIcon)} title="No stock cards yet">
+          Scan or upload a paper stock card, or import from your inventory system, to see how long each medicine will
+          last and what might expire unused.
+        </EmptyState>
+      )}
+
+      {loadState === "loading" && <p role="status" className="sr-only">Loading your stock cards…</p>}
+      <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,12rem),1fr))] gap-4" aria-busy={loadState === "loading"}>
+        {loadState === "loading" && scans.length === 0 && Array.from({ length: 4 }, (_, index) => <ScanCardSkeleton key={index} />)}
         {scans.toSorted((first, second) => second.scannedAt - first.scannedAt || second.id.localeCompare(first.id)).map((scan) => (
           <ScanCard
             key={scan.id}
@@ -839,6 +888,24 @@ const scanStatusLabel = {
   processing: "Transcribing",
   failed: "Transcription failed",
 };
+
+/** Placeholder with the same shape as a scan tile (photo, name, two facts, time). */
+function ScanCardSkeleton() {
+  return (
+    <div aria-hidden="true" className="card-surface grid min-w-0 overflow-hidden">
+      <Skeleton className="aspect-[4/3] rounded-none" />
+      <span className="grid gap-2 p-3">
+        <span className="flex items-center gap-2">
+          <Skeleton className="size-8 rounded-lg" />
+          <Skeleton className="h-4 flex-1" />
+        </span>
+        <Skeleton className="h-3 w-3/4" />
+        <Skeleton className="h-3 w-1/2" />
+        <Skeleton className="h-3 w-2/5" />
+      </span>
+    </div>
+  );
+}
 
 function ScanCard({ scan, hasOffer, hasRequest, onRetry, onEdit, onCreate, onProductChange, onDelete }: {
   scan: Scan;

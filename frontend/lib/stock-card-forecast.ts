@@ -100,11 +100,14 @@ export function forecastStockCard(card: StockCardTranscription, now = new Date()
   // when it expires is wasted, and time skips ahead to the next batch.
   let runout: number | null = stock === null ? null : usableStock <= 0 ? today : null;
   const wasted: { expiry: number; quantity: number }[] = [];
+  // True when the last stock expires before it is used up: the runout date is then that expiry date.
+  let endsAtExpiry = false;
   if (rate !== null && usableStock > 0) {
     let elapsed = 0;
     for (const batch of usable) {
       if (batch.expiry === null) {
         elapsed += batch.quantity / rate;
+        endsAtExpiry = false;
         continue;
       }
       const daysUntilExpiry = (batch.expiry - today) / day;
@@ -112,8 +115,10 @@ export function forecastStockCard(card: StockCardTranscription, now = new Date()
       if (left > 0) {
         wasted.push({ expiry: batch.expiry, quantity: left });
         elapsed = Math.max(elapsed, daysUntilExpiry);
+        endsAtExpiry = true;
       } else {
         elapsed += batch.quantity / rate;
+        endsAtExpiry = false;
       }
     }
     // Expired leftovers never move `elapsed` past their expiry date, so they don't extend the runout.
@@ -134,6 +139,7 @@ export function forecastStockCard(card: StockCardTranscription, now = new Date()
     usableStock: stock === null ? null : Math.floor(usableStock),
     dailyUse: rate,
     runoutDate: runout === null ? null : isoDay(runout),
+    endsAtExpiry,
     expired,
     expiring,
     unknownStock,
