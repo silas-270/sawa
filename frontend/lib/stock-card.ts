@@ -28,6 +28,24 @@ export const stockCardSchema = z.object({
 
 export type StockCardTranscription = z.infer<typeof stockCardSchema>;
 
+type MovementRow = StockCardTranscription["rows"][number];
+
+function isEmptyRow(row: MovementRow): boolean {
+  return !row.date.raw?.trim() && !row.date.iso && !row.originDestinationReference?.trim()
+    && row.quantityIn === null && row.quantityOut === null && row.stock === null && row.expiryDates.length === 0;
+}
+
+/** Blank or fully crossed-out lines on the card don't get a row (nor review flags pointing at them). */
+export function withoutEmptyRows(card: StockCardTranscription): StockCardTranscription {
+  const empty = new Set(card.rows.filter(isEmptyRow).map((row) => row.sourceRow));
+  if (!empty.size) return card;
+  return {
+    ...card,
+    rows: card.rows.filter((row) => !empty.has(row.sourceRow)),
+    reviewFlags: card.reviewFlags.filter((flag) => flag.sourceRow === null || !empty.has(flag.sourceRow)),
+  };
+}
+
 export const stockCardImageTypes = ["image/jpeg", "image/png", "image/webp"] as const;
 export const stockCardPdfType = "application/pdf";
 export const stockCardFileTypes = [...stockCardImageTypes, stockCardPdfType] as const;

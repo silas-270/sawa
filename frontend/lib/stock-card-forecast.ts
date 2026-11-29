@@ -162,5 +162,5 @@ export function stockStatus(forecast: ReturnType<typeof forecastStockCard>, warn
     expired > 0 ? `${expired} of ${usable + expired} expired` : null,
     warningLevel !== null && usable > 0 ? `warning level ${warningLevel}` : null,
   ].filter((detail) => detail !== null);
-  return { level, headline, details, expired };
+  return { level, headline, details, expired, usable: Math.max(0, usable), warningLevel };
 }

@@ -8,7 +8,7 @@ import { useDebounced, useLoader } from "@/lib/sawa/hooks";
 import type { Product } from "@/lib/sawa/api";
 
 /** Search the WHO medicine catalogue and pick exactly one product (needed for matching). */
-export function ProductCombobox({ value, onChange }: { value: Product | null; onChange: (p: Product | null) => void }) {
+export function ProductCombobox({ value, onChange, autoFocus }: { value: Product | null; onChange: (p: Product | null) => void; autoFocus?: boolean }) {
   const [text, setText] = useState("");
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
@@ -44,6 +44,7 @@ export function ProductCombobox({ value, onChange }: { value: Product | null; on
         aria-controls={listId}
         aria-autocomplete="list"
         placeholder="Type at least 2 letters, e.g. amox"
+        autoFocus={autoFocus}
         value={text}
         onChange={(e) => { setText(e.target.value); setOpen(true); setActive(0); }}
         onFocus={() => setOpen(true)}

@@ -14,6 +14,7 @@ import { ReachOutForm } from "@/components/reach-out-form";
 import { ClinicName } from "@/components/clinic-profile";
 import { RequireLogin } from "@/components/require-login";
 import { NewListingForm, type Mode } from "./new-listing-form";
+import { MY_OFFERS_ANCHOR, MY_REQUESTS_ANCHOR } from "./anchors";
 import { ErrorState, LoadingRegion, Skeleton, Spinner } from "@/components/states";
 import { cn } from "@/lib/utils";
 import { api } from "@/lib/sawa/client";
@@ -111,6 +112,13 @@ function ListingList({ data, reload, onCreate }: { data: ReturnType<typeof useLo
     return () => { live = false; };
   }, [facilityId, data.data, seenLoaded]);
 
+  // Listings load client-side, so the browser can't jump to `#my-offers` by itself: do it once they are there.
+  const loaded = !!data.data;
+  useEffect(() => {
+    if (!loaded || !window.location.hash) return;
+    document.getElementById(decodeURIComponent(window.location.hash.slice(1)))?.scrollIntoView({ block: "start" });
+  }, [loaded]);
+
   if (data.error && !data.data) return <ErrorState message={data.error} onRetry={data.reload} />;
   if (!data.data) return <ListingsSkeleton />;
   const { offers, demands } = data.data;
@@ -140,7 +148,7 @@ function ListingList({ data, reload, onCreate }: { data: ReturnType<typeof useLo
     <div className="grid gap-10" aria-busy={data.loading}>
       {data.error && <ErrorState message={data.error} onRetry={data.reload} />}
       <Section
-        id="my-needs" kind="need" title="My requests" count={activeDemands.length} refreshing={data.loading}
+        id={MY_REQUESTS_ANCHOR} kind="need" title="My requests" count={activeDemands.length} refreshing={data.loading}
         empty={<SectionEmpty text="No open requests. Running low on something?" cta="Add a request" onClick={() => onCreate("demand")} />}
         action={<SortSelect value={needSort} options={needSortLabels} onChange={setNeedSort} />}
       >
@@ -148,7 +156,7 @@ function ListingList({ data, reload, onCreate }: { data: ReturnType<typeof useLo
       </Section>
 
       <Section
-        id="my-offers" kind="surplus" title="My offers" count={activeOffers.length} refreshing={data.loading}
+        id={MY_OFFERS_ANCHOR} kind="surplus" title="My offers" count={activeOffers.length} refreshing={data.loading}
         empty={<SectionEmpty text="Nothing offered right now. Have stock that will expire unused?" cta="Add an offer" onClick={() => onCreate("offer")} />}
         action={<SortSelect value={surplusSort} options={surplusSortLabels} onChange={setSurplusSort} />}
       >

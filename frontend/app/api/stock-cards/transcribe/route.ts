@@ -1,7 +1,7 @@
 import OpenAI from "openai";
 import { zodTextFormat } from "openai/helpers/zod";
 import { Agent, fetch } from "undici";
-import { maxStockCardBytes, stockCardBucket, stockCardPdfType, stockCardSchema, type StoredPage } from "@/lib/stock-card";
+import { maxStockCardBytes, stockCardBucket, withoutEmptyRows, stockCardPdfType, stockCardSchema, type StoredPage } from "@/lib/stock-card";
 import { createSawaServerClient } from "@/lib/sawa/server";
 import { reconcileStockCard } from "@/lib/stock-card-balance";
 import { matchStockCardProduct } from "@/lib/stock-card-product";
@@ -18,7 +18,7 @@ Transcribe one MSF Stock Card / Fiche de Stock document into one continuous tabl
 
 Header: read only the combined description/dosage/form, product code (preserve punctuation and case), and warning level. Read the stock amount and any explicit expiry dates on the separate carry-forward line. Use the first page’s carry-forward line for the document-level starting stock. Repeated headers and continuation carry-forward lines are not dated movements and must not be added to the combined table.
 
-Movement rows: one output row per populated physical row, in page order and then top to bottom. Number sourceRow across the entire document without restarting when the page changes. Start at 1 under the first carry-forward line and advance across physical movement rows. Skip fully blank rows, not rows with partial data. Repeated dates remain separate. Ignore stray signature strokes crossing from another row. Preserve the written In, Out, and Stock amounts; make a genuinely blank or unreadable value null. Keep an explicit written zero as 0. Record an actionable review flag for an ambiguous cell. Use a clearly written replacement when the original text is crossed out. Resolve visible ditto marks by repeating the preceding applicable value in the same column, including numeric columns and chains of marks. Never propagate a value into an empty cell.
+Movement rows: one output row per populated physical row, in page order and then top to bottom. Number sourceRow across the entire document without restarting when the page changes. Start at 1 under the first carry-forward line and advance across physical movement rows. Skip fully blank rows, not rows with partial data. Also skip a row whose entries are all crossed out with no readable replacement: do not output it and do not flag it. Repeated dates remain separate. Ignore stray signature strokes crossing from another row. Preserve the written In, Out, and Stock amounts; make a genuinely blank or unreadable value null. Keep an explicit written zero as 0. Record an actionable review flag for an ambiguous cell. Use a clearly written replacement when the original text is crossed out. Resolve visible ditto marks by repeating the preceding applicable value in the same column, including numeric columns and chains of marks. Never propagate a value into an empty cell.
 
 Write date.raw as seen. For this template, parse day-month-year using dots, slashes, dashes, or spaces. Use a four-digit ISO date (YYYY-MM-DD) for date.iso only when you can place it reliably. For contemporary cards, an explicitly written two-digit year such as 26 stands for 2026. Infer an omitted year only from nearby dated rows when the sequence supports it, accounting for a possible year rollover. Never use the current date to fill a missing year. Flag unclear dates.
 
@@ -148,7 +148,7 @@ export async function POST(request: Request) {
       });
       return Response.json({ error: "The card could not be read. Try a clearer photo." }, { status: 422 });
     }
-    const transcription = reconcileStockCard(response.output_parsed);
+    const transcription = reconcileStockCard(withoutEmptyRows(response.output_parsed));
     // Optional extra: the clinic can still pick the medicine by hand.
     const product = await matchStockCardProduct(openai, supabase, transcription.card, { model, signal: request.signal })
       .then(async (match) => match && (await supabase.from("products").select("*").eq("id", match.id).single()).data)
